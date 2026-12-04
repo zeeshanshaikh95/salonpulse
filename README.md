@@ -118,41 +118,32 @@ The backup is a plain JSON file, so it is portable and does not depend on this b
 
 ## Deploy to `salon.zstech.space`
 
-The app is a static SPA. Build with `npm run build`, then deploy the `dist/` folder
-and rewrite all requests to `index.html`.
+The app is deployed automatically from this repository through **GitHub Actions → GitHub Pages**.
 
-### Vercel
+- Repository: <https://github.com/zeeshanshaikh95/salonpulse>
+- Workflow: [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml)
+- Build: `npm ci && npm run build`, published from `dist/`
+- Pages custom domain: `salon.zstech.space`
+- HTTPS: enable **Enforce HTTPS** in GitHub Pages settings once the certificate is ready
 
-`vercel.json` is included. Import the `salonpulse` folder as the project root, then add
-the custom domain `salon.zstech.space` in Project → Settings → Domains.
+### Spaceship DNS
 
-### Netlify
+In Spaceship → **Domain Manager** → `zstech.space` → **DNS / Advanced DNS**, add:
 
-`netlify.toml` and `public/_redirects` are included. Set the project root to `salonpulse`,
-or deploy manually:
+| Type  | Host  | Value                      | TTL  |
+| ----- | ----- | -------------------------- | ---- |
+| CNAME | salon | `zeeshanshaikh95.github.io` | 1h   |
 
-```bash
-npm run build
-npx netlify deploy --prod --dir=dist
-```
+Remove any conflicting `salon` A/AAAA/CNAME records. Do not add a path. DNS can take
+5–60 minutes to propagate. GitHub will then issue the HTTPS certificate automatically.
+If GitHub shows a verification challenge, add the exact TXT record it displays.
 
-Then add `salon.zstech.space` under Domain management.
+The site is served at the domain root, so `VITE_BASE` stays `/`.
 
-### GitHub Pages
+### Alternative hosts
 
-`public/CNAME` contains `salon.zstech.space`. Build and publish `dist/` to the `gh-pages`
-branch or Pages environment, then set the custom domain in repository settings. Because the
-site is a client-side SPA, use a 404 fallback to `index.html` if the host does not support
-rewrites.
-
-### DNS
-
-At your DNS provider, point the domain to your host:
-
-- `CNAME` record: `salon` → the host-provided target (for example `cname.vercel-dns.com`)
-- or the A/ALIAS records specified by Vercel/Netlify/GitHub Pages
-
-TLS is provisioned automatically by the host once DNS resolves.
+`vercel.json` and `netlify.toml` are included if you prefer to move later. They require
+the same `dist/` build and sets of SPA rewrites.
 
 ---
 
