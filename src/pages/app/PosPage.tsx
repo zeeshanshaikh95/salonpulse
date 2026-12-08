@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Banknote,
@@ -20,12 +20,15 @@ import {
   X,
 } from 'lucide-react';
 import { useSalon } from '../../store';
+import { useAuth } from '../../auth/AuthProvider';
+import { apiEnabled, createStripeCheckout } from '../../api';
 import { Avatar, Modal, PageHeader, SearchInput } from '../../components/ui';
 import { currency } from '../../lib';
 
 const categories = ['All', 'Hair', 'Colour', 'Skin', 'Nails', 'Barber', 'Bridal'];
 
 export function PosPage() {
+  const auth = useAuth();
   const {
     services,
     products,
@@ -50,6 +53,7 @@ export function PosPage() {
   const [customTip, setCustomTip] = useState('');
   const [payOpen, setPayOpen] = useState(false);
   const [method, setMethod] = useState<'Card' | 'Cash' | 'Gift card'>('Card');
+  const [stripeBusy, setStripeBusy] = useState(false);
   const [receipt, setReceipt] = useState<{
     items: { name: string; qty: number; price: number }[];
     subtotal: number;
@@ -82,6 +86,30 @@ export function PosPage() {
   const tax = Math.round(taxable * 0.0825 * 100) / 100;
   const tip = customTip ? Number(customTip) || 0 : Math.round(taxable * (tipPct / 100) * 100) / 100;
   const total = Math.round((taxable + tax + tip) * 100) / 100;
+  const canStripe =
+    apiEnabled &&
+    !auth.isDemo &&
+    Boolean(auth.session) &&
+    (auth.role === 'owner' || auth.role === 'manager');
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const stripe = params.get('stripe');
+    if (!stripe) return;
+    const clean = new URL(window.location.href);
+    clean.searchParams.delete('stripe');
+    window.history.replaceState({}, '', `${clean.pathname}${clean.search}`);
+    if (stripe === 'success') {
+      clearCart();
+      setPayOpen(false);
+      toast('Stripe payment completed. The payment record is being updated.', 'success');
+    }
+    if (stripe === 'cancel') {
+      toast('Stripe checkout was cancelled. Nothing was charged.', 'info');
+    }
+    // Only run when returning from Stripe.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const displayItems = useMemo(
     () => (tab === 'Services' ? serviceItems : productItems),
@@ -105,6 +133,24 @@ export function PosPage() {
     setDiscountOn(false);
     setCustomTip('');
     toast(`Payment of ${currency(total, 2)} settled. Receipt ready.`);
+  };
+
+  const payWithStripe = async () => {
+    if (!auth.session || total <= 0) return;
+    setStripeBusy(true);
+    try {
+      const checkoutSession = await createStripeCheckout(auth.session, {
+        amountCents: Math.round(total * 100),
+        description: `SalonPulse sale — ${client?.name ?? 'Walk-in guest'}`,
+      });
+      window.location.assign(checkoutSession.url);
+    } catch (error) {
+      toast(
+        error instanceof Error ? error.message : 'Stripe checkout could not start.',
+        'error',
+      );
+      setStripeBusy(false);
+    }
   };
 
   return (
@@ -421,6 +467,20 @@ export function PosPage() {
             </button>
             <span>Card terminal ready</span>
           </div>
+
+          {canStripe && (
+            <div className="stripe-pay-block">
+              <button
+                className="btn btn-ink btn-block"
+                onClick={payWithStripe}
+                disabled={stripeBusy || total <= 0}
+              >
+                <CreditCard />
+                {stripeBusy ? 'Opening Stripe…' : `Pay ${currency(total, 2)} securely with Stripe`}
+              </button>
+              <span>Card details stay with Stripe. SalonPulse never sees them.</span>
+            </div>
+          )}
         </Modal>
       )}
 

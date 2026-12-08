@@ -8,9 +8,14 @@ a live calendar, front desk queues, POS, clienteling, memberships, marketing, in
 payroll, reporting and a branded client portal. It is deliberately **AI-free** — every
 automation is a visible rule you create, preview and control.
 
-> This repository contains the full interactive product demo. Data is stored in the
-> browser (`localStorage`) so every flow works without an account or backend. It is a
-> polished front-end foundation, ready to connect to a production API.
+> The frontend runs as a browser-only demo until `VITE_API_BASE_URL` is set.
+> The production-ready API, authentication, multi-tenant Postgres schema, RBAC,
+> audit logs, scheduled backups and Stripe integration live in
+> [`server/`](server/README.md). That is the free Neon + Vercel stack.
+
+> This is a polished front-end foundation and a real backend implementation. The
+> browser demo needs no account; the authenticated cloud workspace needs a free Neon
+> database and Vercel API deployment (see the server guide).
 
 ---
 
@@ -61,6 +66,36 @@ use **Settings → Data → Open a backup**, or **Help & guide → Restore a sav
 Duplicate downloads and restores are always available from the footer and the user menu.
 
 The backup is a plain JSON file, so it is portable and does not depend on this browser.
+
+## Cloud mode
+
+When `VITE_API_BASE_URL` is configured at build time, the login screen switches from
+demo-only to real authentication and the workspace syncs to the API.
+
+- **Accounts:** owner, manager, stylist and client logins
+- **Database:** free Neon PostgreSQL, one tenant per salon
+- **API:** Hono on Vercel serverless functions, every query scoped by the JWT salon
+- **Permissions:** backend role checks plus role-aware navigation. Stylists cannot
+  access Settings, Team, Reports, Payroll, Marketing, Memberships or Gift Cards; client
+  accounts can only open their own portal
+- **Passwords:** scrypt with per-user salts
+- **Transport/at rest:** HTTPS and Neon encryption at rest
+- **Audit:** login, workspace, client, payment, account and backup events
+- **Backups:** downloadable JSON, manual server snapshots and a daily Vercel cron
+- **Payments:** Stripe Checkout, with only the session ID, amount and status stored
+
+Full free-tier setup: [`server/README.md`](server/README.md).
+
+```bash
+cd server
+npm install
+npm run db:migrate
+npm run dev
+```
+
+The API runs on `http://localhost:4001`; set `VITE_API_BASE_URL=http://localhost:4001`
+to make the frontend use it locally.
+
 
 ---
 

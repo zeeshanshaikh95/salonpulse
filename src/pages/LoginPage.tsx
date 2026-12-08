@@ -1,26 +1,67 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Lock, Mail, ShieldCheck, Upload } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  ShieldCheck,
+  Store,
+  Upload,
+  UserRound,
+} from 'lucide-react';
 import { Logo } from '../components/ui';
 import { RestoreBackupButton } from '../components/WorkspaceBackup';
 import { useSalon } from '../store';
+import { useAuth } from '../auth/AuthProvider';
 
 export function LoginPage() {
   const navigate = useNavigate();
   const { toast } = useSalon();
-  const [email, setEmail] = useState('jordan@gildedroom.com');
-  const [password, setPassword] = useState('salonpulse');
+  const auth = useAuth();
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [email, setEmail] = useState(auth.apiEnabled ? '' : 'jordan@gildedroom.com');
+  const [password, setPassword] = useState(auth.apiEnabled ? '' : 'salonpulse');
+  const [name, setName] = useState('');
+  const [salonName, setSalonName] = useState('');
   const [show, setShow] = useState(false);
   const [remember, setRemember] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const enter = () => {
-    try {
-      localStorage.setItem('salonpulse:session', JSON.stringify({ email, at: Date.now() }));
-    } catch {
-      /* ignore */
-    }
-    toast('Welcome back to SalonPulse.');
+  const enterDemo = () => {
+    auth.enterDemo();
+    toast('Demo workspace opened. Everything is safe to explore.');
     navigate('/app');
+  };
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    setError(null);
+
+    if (!auth.apiEnabled) {
+      enterDemo();
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const user =
+        mode === 'signup'
+          ? await auth.signUp({ salonName, name, email, password })
+          : await auth.signIn(email, password);
+      toast(mode === 'signup' ? 'Your salon workspace is ready.' : 'Welcome back to SalonPulse.');
+      navigate(user.role === 'client' ? '/portal' : '/app');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Something went wrong. Please try again.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -55,42 +96,127 @@ export function LoginPage() {
       </aside>
 
       <main className="login-main">
-        <div className="login-card">
+        <div className={`login-card${auth.apiEnabled ? '' : ' api-off'}`}>
           <Link to="/" className="login-back"><ArrowLeft /> Back to site</Link>
-          <span className="eyebrow">Welcome back</span>
-          <h2 className="display">Sign in to your workspace.</h2>
-          <p className="login-sub">Good to see you, Jordan. The floor is waiting.</p>
+          <span className="eyebrow">
+            {!auth.apiEnabled ? 'Live demo' : mode === 'signin' ? 'Welcome back' : 'A fresh start'}
+          </span>
+          <h2 className="display">
+            {!auth.apiEnabled
+              ? 'See SalonPulse in action.'
+              : mode === 'signin'
+                ? 'Sign in to your workspace.'
+                : 'Create your salon workspace.'}
+          </h2>
+          <p className="login-sub">
+            {!auth.apiEnabled
+              ? 'Open the demo below. Everything works and nothing is shared.'
+              : mode === 'signin'
+                ? 'Good to see you. Your day is waiting.'
+                : 'One account for you. Invite your team once you are in.'}
+          </p>
 
           <div className="login-demo">
             <div>
               <span className="badge badge-lime">Demo</span>
-              <b>Explore with sample data</b>
+              <b>{auth.apiEnabled ? 'Just looking around?' : 'Explore the full product'}</b>
               <em>No signup. No card. Everything is interactive.</em>
             </div>
-            <button className="btn btn-ink btn-sm" onClick={enter}>Enter demo <ArrowRight /></button>
+            <button className="btn btn-ink btn-sm" type="button" onClick={enterDemo}>
+              {auth.apiEnabled ? 'Enter demo' : 'Open demo'} <ArrowRight />
+            </button>
           </div>
 
-          <div className="login-divider"><span>or use your account</span></div>
+          {!auth.apiEnabled && (
+            <div className="login-demo-only-note">
+              Real owner, manager, stylist and client accounts are ready in the cloud version.
+              Connect the API to enable them.
+            </div>
+          )}
 
-          <form
-            className="login-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              enter();
-            }}
-          >
+          <div className="login-mode-tabs" role="tablist">
+            <button
+              type="button"
+              className={mode === 'signin' ? 'active' : ''}
+              onClick={() => { setMode('signin'); setError(null); }}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              className={mode === 'signup' ? 'active' : ''}
+              onClick={() => { setMode('signup'); setError(null); }}
+            >
+              Create a salon
+            </button>
+          </div>
+
+          <form className="login-form" onSubmit={submit}>
+            {mode === 'signup' && (
+              <>
+                <div className="field">
+                  <label htmlFor="login-salon">Salon name</label>
+                  <div className="login-input-wrap">
+                    <Store />
+                    <input
+                      id="login-salon"
+                      className="input"
+                      value={salonName}
+                      onChange={(event) => setSalonName(event.target.value)}
+                      placeholder="The Gilded Room"
+                      required
+                      minLength={2}
+                    />
+                  </div>
+                </div>
+                <div className="field">
+                  <label htmlFor="login-name">Your name</label>
+                  <div className="login-input-wrap">
+                    <UserRound />
+                    <input
+                      id="login-name"
+                      className="input"
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                      placeholder="Jordan Lee"
+                      required
+                      minLength={2}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
             <div className="field">
               <label htmlFor="login-email">Email</label>
               <div className="login-input-wrap">
                 <Mail />
-                <input id="login-email" className="input" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
+                <input
+                  id="login-email"
+                  className="input"
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="you@salon.com"
+                  required
+                  autoComplete="email"
+                />
               </div>
             </div>
             <div className="field">
               <label htmlFor="login-password">Password</label>
               <div className="login-input-wrap">
                 <Lock />
-                <input id="login-password" className="input" type={show ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} required />
+                <input
+                  id="login-password"
+                  className="input"
+                  type={show ? 'text' : 'password'}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder={mode === 'signup' ? 'At least 10 characters' : 'Your password'}
+                  required
+                  minLength={mode === 'signup' ? 10 : 1}
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                />
                 <button type="button" onClick={() => setShow((value) => !value)} aria-label={show ? 'Hide password' : 'Show password'}>
                   {show ? <EyeOff /> : <Eye />}
                 </button>
@@ -101,34 +227,59 @@ export function LoginPage() {
                 <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
                 Remember me
               </label>
-              <button type="button" className="text-button">Forgot password?</button>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => toast('Ask your salon owner or our support team to reset your password.', 'info')}
+              >
+                Forgot password?
+              </button>
             </div>
-            <button className="btn btn-primary btn-block btn-lg" type="submit">
-              Sign in <ArrowRight />
+
+            {error && (
+              <div className="login-error" role="alert">
+                <AlertTriangle />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <button className="btn btn-primary btn-block btn-lg" type="submit" disabled={busy}>
+              {busy
+                ? 'One moment…'
+                : mode === 'signup'
+                  ? 'Create my salon'
+                  : 'Sign in'}{' '}
+              {!busy && <ArrowRight />}
             </button>
           </form>
 
           <p className="login-signup">
-            New to SalonPulse? <Link to="/app">Start a 14-day free trial</Link>
+            {mode === 'signin' ? (
+              <>New to SalonPulse? <button type="button" onClick={() => setMode('signup')}>Create a salon</button></>
+            ) : (
+              <>Already have an account? <button type="button" onClick={() => setMode('signin')}>Sign in</button></>
+            )}
           </p>
 
-          <div className="login-restore">
-            <span className="login-restore-icon"><Upload /></span>
-            <div>
-              <b>Coming back with a backup?</b>
-              <span>Open the <b>.salonpulse.json</b> file you downloaded before.</span>
+          {!auth.apiEnabled && (
+            <div className="login-restore">
+              <span className="login-restore-icon"><Upload /></span>
+              <div>
+                <b>Coming back with a backup?</b>
+                <span>Open the <b>.salonpulse.json</b> file you downloaded before.</span>
+              </div>
+              <RestoreBackupButton
+                label="Restore"
+                className="btn btn-outline btn-sm"
+                onRestored={() => navigate('/app')}
+              />
             </div>
-            <RestoreBackupButton
-              label="Restore"
-              className="btn btn-outline btn-sm"
-              onRestored={() => navigate('/app')}
-            />
-          </div>
+          )}
 
           <div className="login-trust">
-            <span><ShieldCheck /> Encrypted</span>
-            <span><Check /> AI-free workspace</span>
-            <span><Check /> SOC 2 ready</span>
+            <span><ShieldCheck /> Secure sign-in</span>
+            <span><Check /> Role-based access</span>
+            <span><Check /> Hashed passwords</span>
           </div>
         </div>
       </main>

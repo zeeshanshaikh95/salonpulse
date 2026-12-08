@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bell,
   CalendarDays,
@@ -15,29 +15,158 @@ import {
   Users,
 } from 'lucide-react';
 import { useSalon } from '../../store';
+import { useAuth } from '../../auth/AuthProvider';
+import {
+  apiEnabled,
+  createAccount,
+  createServerBackup,
+  createStripeCheckout,
+  listAccounts,
+  listAudit,
+  listBackups,
+  type AccountRecord,
+  type AuditRecord,
+  type BackupRecord,
+} from '../../api';
 import { PageHeader, SectionTabs, Switch } from '../../components/ui';
 import { DownloadBackupButton, RestoreBackupButton } from '../../components/WorkspaceBackup';
 
 type Tab = 'business' | 'locations' | 'booking' | 'payments' | 'notifications' | 'permissions' | 'data';
 
 export function SettingsPage() {
-  const { resetDemo, downloadWorkspace, toast } = useSalon();
+  const { resetDemo, downloadWorkspace, toast, clients, settings, updateSettings } = useSalon();
+  const auth = useAuth();
+  const cloud =
+    apiEnabled && !auth.isDemo && Boolean(auth.session) && Boolean(auth.user);
   const [tab, setTab] = useState<Tab>('business');
-  const [onlineBooking, setOnlineBooking] = useState(true);
-  const [deposits, setDeposits] = useState(true);
-  const [waitlist, setWaitlist] = useState(true);
-  const [buffer, setBuffer] = useState(true);
-  const [reminders, setReminders] = useState(true);
-  const [reviewRequest, setReviewRequest] = useState(true);
-  const [lowStock, setLowStock] = useState(true);
-  const [smsOptOut, setSmsOptOut] = useState(true);
-  const [tips, setTips] = useState(true);
-  const [giftCards, setGiftCards] = useState(true);
-  const [twoFactor, setTwoFactor] = useState(true);
-  const [managerApproval, setManagerApproval] = useState(true);
+  const [onlineBooking, setOnlineBooking] = useState(settings.onlineBooking);
+  const [deposits, setDeposits] = useState(settings.deposits);
+  const [waitlist, setWaitlist] = useState(settings.waitlist);
+  const [buffer, setBuffer] = useState(settings.buffer);
+  const [reminders, setReminders] = useState(settings.reminders);
+  const [reviewRequest, setReviewRequest] = useState(settings.reviewRequest);
+  const [lowStock, setLowStock] = useState(settings.lowStock);
+  const [smsOptOut, setSmsOptOut] = useState(settings.quietHours);
+  const [tips, setTips] = useState(settings.tips);
+  const [giftCards, setGiftCards] = useState(settings.giftCards);
+  const [twoFactor, setTwoFactor] = useState(settings.twoFactor);
+  const [managerApproval, setManagerApproval] = useState(settings.managerApproval);
   const [saved, setSaved] = useState(false);
+  const [accounts, setAccounts] = useState<AccountRecord[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditRecord[]>([]);
+  const [serverBackups, setServerBackups] = useState<BackupRecord[]>([]);
+  const [cloudLoading, setCloudLoading] = useState(false);
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [stripeBusy, setStripeBusy] = useState(false);
+  const [newLogin, setNewLogin] = useState({
+    name: '',
+    email: '',
+    password: '',
+    role: 'stylist' as 'manager' | 'stylist' | 'client',
+    clientId: '',
+  });
+
+  useEffect(() => {
+    if (!cloud || !auth.session) return;
+    let cancelled = false;
+    if (tab === 'permissions') {
+      setCloudLoading(true);
+      listAccounts(auth.session)
+        .then((rows) => {
+          if (!cancelled) setAccounts(rows);
+        })
+        .catch((error) => {
+          if (!cancelled) toast(error instanceof Error ? error.message : 'Could not load logins.', 'error');
+        })
+        .finally(() => {
+          if (!cancelled) setCloudLoading(false);
+        });
+    }
+    if (tab === 'data') {
+      setCloudLoading(true);
+      Promise.all([listAudit(auth.session, 40), listBackups(auth.session)])
+        .then(([logs, backups]) => {
+          if (cancelled) return;
+          setAuditLogs(logs);
+          setServerBackups(backups);
+        })
+        .catch((error) => {
+          if (!cancelled) toast(error instanceof Error ? error.message : 'Could not load activity.', 'error');
+        })
+        .finally(() => {
+          if (!cancelled) setCloudLoading(false);
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, cloud, auth.session?.token]);
+
+  const addLogin = async () => {
+    if (!auth.session) return;
+    setAccountBusy(true);
+    try {
+      const created = await createAccount(auth.session, {
+        name: newLogin.name,
+        email: newLogin.email,
+        password: newLogin.password,
+        role: newLogin.role,
+        clientId: newLogin.role === 'client' ? newLogin.clientId : null,
+      });
+      setAccounts((current) => [...current, created]);
+      setNewLogin({ name: '', email: '', password: '', role: 'stylist', clientId: '' });
+      toast(`${created.name} can now sign in as a ${created.role}.`);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not create that login.', 'error');
+    } finally {
+      setAccountBusy(false);
+    }
+  };
+
+  const makeServerBackup = async () => {
+    if (!auth.session) return;
+    try {
+      await createServerBackup(auth.session);
+      const rows = await listBackups(auth.session);
+      setServerBackups(rows);
+      toast('A secure snapshot was saved on the server.');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not create a server backup.', 'error');
+    }
+  };
+
+  const openStripeTest = async () => {
+    if (!auth.session) return;
+    setStripeBusy(true);
+    try {
+      const result = await createStripeCheckout(auth.session, {
+        amountCents: 100,
+        description: 'SalonPulse secure test payment',
+      });
+      window.location.assign(result.url);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Stripe is not configured yet.', 'error');
+      setStripeBusy(false);
+    }
+  };
+
 
   const save = () => {
+    updateSettings({
+      onlineBooking,
+      deposits,
+      waitlist,
+      buffer,
+      reminders,
+      reviewRequest,
+      lowStock,
+      quietHours: smsOptOut,
+      tips,
+      giftCards,
+      twoFactor,
+      managerApproval,
+    });
     setSaved(true);
     toast('Settings saved. The whole workspace is up to date.');
     window.setTimeout(() => setSaved(false), 2400);
@@ -243,6 +372,25 @@ export function SettingsPage() {
                   <span className="badge badge-teal">Active</span>
                   <button className="btn btn-sm btn-outline" onClick={() => toast('Payment provider settings opened.', 'info')}>Manage</button>
                 </div>
+
+                <div className="stripe-connect">
+                  <span className="stripe-connect-icon"><CreditCard /></span>
+                  <div>
+                    <b>Secure card payments with Stripe</b>
+                    <p>
+                      Payments open in Stripe’s hosted checkout. SalonPulse never sees or stores
+                      card numbers — only the Stripe payment ID and status.
+                    </p>
+                    <button
+                      className="btn btn-primary btn-sm"
+                      disabled={!cloud || stripeBusy}
+                      onClick={openStripeTest}
+                    >
+                      {stripeBusy ? 'Opening Stripe…' : 'Try a $1 test payment'}
+                    </button>
+                    {!cloud && <em>Sign in to a cloud workspace to test Stripe.</em>}
+                  </div>
+                </div>
               </div>
             </section>
           )}
@@ -303,6 +451,134 @@ export function SettingsPage() {
                   </div>
                 ))}
               </div>
+
+              <div className="account-manager">
+                <div className="account-manager-head">
+                  <div>
+                    <h3>Login accounts</h3>
+                    <p>Owner, manager, stylist and client sign-ins for this salon.</p>
+                  </div>
+                  <span className={`badge ${cloud ? 'badge-teal' : 'badge-gold'}`}>
+                    {cloud ? 'Cloud secured' : 'Demo mode'}
+                  </span>
+                </div>
+
+                {cloud ? (
+                  <>
+                    <div className="account-list">
+                      {cloudLoading && <p className="drawer-note">Loading accounts…</p>}
+                      {accounts.map((account) => (
+                        <div className="account-row" key={account.id}>
+                          <span className="account-avatar">{account.name.slice(0, 2).toUpperCase()}</span>
+                          <div>
+                            <b>{account.name}</b>
+                            <span>{account.email}</span>
+                          </div>
+                          <span className={`badge ${account.role === 'owner' ? 'badge-coral' : account.role === 'manager' ? 'badge-plum' : account.role === 'client' ? 'badge-blue' : 'badge-teal'}`}>
+                            {account.role}
+                          </span>
+                          <span className={`badge ${account.active ? 'badge-outline' : 'badge-gold'}`}>
+                            {account.active ? 'Active' : 'Paused'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="account-form">
+                      <div className="form-row">
+                        <div className="field">
+                          <label htmlFor="account-name">Name</label>
+                          <input
+                            id="account-name"
+                            className="input"
+                            value={newLogin.name}
+                            onChange={(event) => setNewLogin({ ...newLogin, name: event.target.value })}
+                            placeholder="Alex Rivera"
+                          />
+                        </div>
+                        <div className="field">
+                          <label htmlFor="account-email">Email</label>
+                          <input
+                            id="account-email"
+                            className="input"
+                            type="email"
+                            value={newLogin.email}
+                            onChange={(event) => setNewLogin({ ...newLogin, email: event.target.value })}
+                            placeholder="alex@salon.com"
+                          />
+                        </div>
+                      </div>
+                      <div className="form-row three">
+                        <div className="field">
+                          <label htmlFor="account-role">Role</label>
+                          <select
+                            id="account-role"
+                            className="select"
+                            value={newLogin.role}
+                            onChange={(event) =>
+                              setNewLogin({
+                                ...newLogin,
+                                role: event.target.value as 'manager' | 'stylist' | 'client',
+                              })
+                            }
+                          >
+                            {auth.role === 'owner' && <option value="manager">Manager</option>}
+                            <option value="stylist">Stylist</option>
+                            <option value="client">Client</option>
+                          </select>
+                        </div>
+                        <div className="field">
+                          <label htmlFor="account-password">Temporary password</label>
+                          <input
+                            id="account-password"
+                            className="input"
+                            type="text"
+                            value={newLogin.password}
+                            onChange={(event) => setNewLogin({ ...newLogin, password: event.target.value })}
+                            placeholder="At least 10 characters"
+                          />
+                        </div>
+                        <div className="field">
+                          <label htmlFor="account-client">Linked client</label>
+                          <select
+                            id="account-client"
+                            className="select"
+                            value={newLogin.clientId}
+                            disabled={newLogin.role !== 'client'}
+                            onChange={(event) => setNewLogin({ ...newLogin, clientId: event.target.value })}
+                          >
+                            <option value="">Choose a client</option>
+                            {clients.map((client) => (
+                              <option key={client.id} value={client.id}>{client.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                      <button
+                        className="btn btn-primary btn-sm"
+                        disabled={
+                          accountBusy ||
+                          !newLogin.name.trim() ||
+                          !newLogin.email.trim() ||
+                          newLogin.password.length < 10 ||
+                          (newLogin.role === 'client' && !newLogin.clientId)
+                        }
+                        onClick={addLogin}
+                      >
+                        {accountBusy ? 'Creating login…' : 'Create login'}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="settings-note">
+                    <ShieldCheck />
+                    <span>
+                      Real logins appear here once the API and database are connected. Demo mode
+                      keeps all data in this browser.
+                    </span>
+                  </div>
+                )}
+              </div>
             </section>
           )}
 
@@ -312,6 +588,52 @@ export function SettingsPage() {
                 <span className="settings-icon coral"><ShieldCheck /></span>
                 <div><h2>Your data</h2><p>Yours to keep. Yours to take. Always.</p></div>
               </div>
+
+              {cloud && (
+                <div className="server-data">
+                  <div className="server-data-head">
+                    <div>
+                      <b>Server snapshots</b>
+                      <span>Kept on the server, separate from this browser.</span>
+                    </div>
+                    <button className="btn btn-sm btn-outline" onClick={makeServerBackup} disabled={cloudLoading}>
+                      <Save /> Save snapshot now
+                    </button>
+                  </div>
+                  <div className="server-data-list">
+                    {serverBackups.length === 0 && <p className="drawer-note">No server snapshots yet. One will be created automatically every night.</p>}
+                    {serverBackups.map((backup) => (
+                      <div className="server-data-row" key={backup.id}>
+                        <span className="badge badge-teal">{backup.kind}</span>
+                        <span>{new Date(backup.created_at).toLocaleString()}</span>
+                        <em>{Math.max(1, Math.round(Number(backup.bytes) / 1024))} KB</em>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="server-data-head">
+                    <div>
+                      <b>Recent activity</b>
+                      <span>Who changed what, and when.</span>
+                    </div>
+                    <span className="badge badge-outline">{auditLogs.length} events</span>
+                  </div>
+                  <div className="audit-list">
+                    {auditLogs.slice(0, 12).map((log) => (
+                      <div className="audit-row" key={log.id}>
+                        <span className="audit-dot" />
+                        <div>
+                          <b>{log.action.replace(/[._]/g, ' ')}</b>
+                          <span>{log.actor_name} · {log.actor_role} · {log.entity}</span>
+                        </div>
+                        <em>{new Date(log.created_at).toLocaleString()}</em>
+                      </div>
+                    ))}
+                    {auditLogs.length === 0 && <p className="drawer-note">No activity recorded yet.</p>}
+                  </div>
+                </div>
+              )}
+
               <div className="data-actions">
                 <div>
                   <Download />
@@ -334,17 +656,19 @@ export function SettingsPage() {
                   <div><b>Privacy & security</b><span>No AI training. No data selling. Your clients stay yours.</span></div>
                   <button className="btn btn-sm btn-outline" onClick={() => toast('Privacy centre opened.', 'info')}>Review</button>
                 </div>
-                <div className="danger-row">
-                  <RotateCcw />
-                  <div><b>Reset demo data</b><span>Restore the original sample workspace. This cannot be undone.</span></div>
-                  <button className="btn btn-sm btn-outline danger" onClick={() => { downloadWorkspace(); resetDemo(); toast('Backup downloaded first. Demo workspace reset.', 'info'); }}>Reset</button>
-                </div>
+                {!cloud && (
+                  <div className="danger-row">
+                    <RotateCcw />
+                    <div><b>Reset demo data</b><span>Restore the original sample workspace. This cannot be undone.</span></div>
+                    <button className="btn btn-sm btn-outline danger" onClick={() => { downloadWorkspace(); resetDemo(); toast('Backup downloaded first. Demo workspace reset.', 'info'); }}>Reset</button>
+                  </div>
+                )}
               </div>
             </section>
           )}
 
           <div className="settings-footer">
-            <span>Last saved today at 10:14 AM · by Jordan Lee</span>
+            <span>Saved automatically · {auth.user?.name ?? 'Demo workspace'}</span>
             <button className="btn btn-primary" onClick={save}>
               {saved ? <Check /> : <Save />} {saved ? 'Saved' : 'Save changes'}
             </button>

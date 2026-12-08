@@ -35,7 +35,8 @@ import {
   CircleUserRound,
 } from 'lucide-react';
 import { useSalon } from '../store';
-import { longDate, TODAY } from '../lib';
+import { useAuth } from '../auth/AuthProvider';
+import { longDate, TODAY, initials } from '../lib';
 import { Avatar, Logo } from './ui';
 import { NewAppointmentModal } from './NewAppointmentModal';
 import { HelpCenter } from './HelpCenter';
@@ -47,30 +48,30 @@ const groups = [
   {
     label: 'Workspace',
     items: [
-      { to: '/app', label: 'Home', icon: LayoutDashboard, end: true },
-      { to: '/app/calendar', label: 'Calendar', icon: CalendarDays },
-      { to: '/app/front-desk', label: 'Front desk', icon: BellRing, badge: '3' },
-      { to: '/app/pos', label: 'Checkout', icon: CreditCard },
+      { to: '/app', label: 'Home', icon: LayoutDashboard, end: true, roles: ['owner', 'manager', 'stylist'] },
+      { to: '/app/calendar', label: 'Calendar', icon: CalendarDays, roles: ['owner', 'manager', 'stylist'] },
+      { to: '/app/front-desk', label: 'Front desk', icon: BellRing, badge: '3', roles: ['owner', 'manager', 'stylist'] },
+      { to: '/app/pos', label: 'Checkout', icon: CreditCard, roles: ['owner', 'manager', 'stylist'] },
     ],
   },
   {
     label: 'Clients & messages',
     items: [
-      { to: '/app/clients', label: 'Clients', icon: Users },
-      { to: '/app/services', label: 'Services', icon: Scissors },
-      { to: '/app/marketing', label: 'Messages & offers', icon: Megaphone },
-      { to: '/app/memberships', label: 'Memberships', icon: WalletCards },
-      { to: '/app/gift-cards', label: 'Gift cards', icon: Gift },
+      { to: '/app/clients', label: 'Clients', icon: Users, roles: ['owner', 'manager', 'stylist'] },
+      { to: '/app/services', label: 'Services', icon: Scissors, roles: ['owner', 'manager', 'stylist'] },
+      { to: '/app/marketing', label: 'Messages & offers', icon: Megaphone, roles: ['owner', 'manager'] },
+      { to: '/app/memberships', label: 'Memberships', icon: WalletCards, roles: ['owner', 'manager'] },
+      { to: '/app/gift-cards', label: 'Gift cards', icon: Gift, roles: ['owner', 'manager'] },
     ],
   },
   {
     label: 'Team & business',
     items: [
-      { to: '/app/team', label: 'Team', icon: UserCog },
-      { to: '/app/inventory', label: 'Stock', icon: Boxes, badge: '2' },
-      { to: '/app/payroll', label: 'Payroll', icon: CircleUserRound },
-      { to: '/app/reports', label: 'Reports', icon: ChartBar },
-      { to: '/app/settings', label: 'Settings', icon: Settings },
+      { to: '/app/team', label: 'Team', icon: UserCog, roles: ['owner', 'manager'] },
+      { to: '/app/inventory', label: 'Stock', icon: Boxes, badge: '2', roles: ['owner', 'manager', 'stylist'] },
+      { to: '/app/payroll', label: 'Payroll', icon: CircleUserRound, roles: ['owner', 'manager'] },
+      { to: '/app/reports', label: 'Reports', icon: ChartBar, roles: ['owner', 'manager'] },
+      { to: '/app/settings', label: 'Settings', icon: Settings, roles: ['owner', 'manager'] },
     ],
   },
 ];
@@ -93,17 +94,18 @@ const pageNames: Record<string, { title: string; sub: string }> = {
 };
 
 const commandActions = [
-  { label: 'Book an appointment', to: '/app/calendar?new=1', icon: CalendarPlus },
-  { label: 'Add a client', to: '/app/clients?new=1', icon: Users },
-  { label: 'Send an offer', to: '/app/marketing?new=1', icon: Megaphone },
-  { label: 'Take a payment', to: '/app/pos', icon: CreditCard },
-  { label: 'Client booking page', to: '/book', icon: CalendarDays },
-  { label: 'Client portal', to: '/portal', icon: CircleUserRound },
+  { label: 'Book an appointment', to: '/app/calendar?new=1', icon: CalendarPlus, roles: ['owner', 'manager', 'stylist'] },
+  { label: 'Add a client', to: '/app/clients?new=1', icon: Users, roles: ['owner', 'manager', 'stylist'] },
+  { label: 'Send an offer', to: '/app/marketing?new=1', icon: Megaphone, roles: ['owner', 'manager'] },
+  { label: 'Take a payment', to: '/app/pos', icon: CreditCard, roles: ['owner', 'manager', 'stylist'] },
+  { label: 'Client booking page', to: '/book', icon: CalendarDays, roles: ['owner', 'manager', 'stylist'] },
+  { label: 'Client portal', to: '/portal', icon: CircleUserRound, roles: ['owner', 'manager'] },
 ];
 
 export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
+  const auth = useAuth();
   const {
     clients,
     notifications,
@@ -111,7 +113,20 @@ export function AppShell() {
     resetDemo,
     toast,
     downloadWorkspace,
+    syncStatus,
+    cloudReady,
   } = useSalon();
+  const role = auth.role ?? 'owner';
+  const displayName = auth.user?.name ?? 'Jordan Lee';
+  const displayRole = auth.user?.role ?? 'owner';
+  const salonName = auth.user?.salonName ?? 'SalonPulse SoHo';
+  const visibleGroups = groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => item.roles.includes(role)),
+    }))
+    .filter((group) => group.items.length > 0);
+  const visibleActions = commandActions.filter((action) => !action.roles || action.roles.includes(role));
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -159,7 +174,9 @@ export function AppShell() {
   };
 
   const continueExit = () => {
-    if (exitMode === 'signout') {
+    const signingOut = exitMode === 'signout';
+    if (signingOut) {
+      auth.signOut();
       try {
         window.localStorage.removeItem('salonpulse:session');
       } catch {
@@ -167,7 +184,7 @@ export function AppShell() {
       }
     }
     setExitMode(null);
-    navigate('/');
+    navigate(signingOut ? '/login' : '/');
   };
 
   const downloadAgain = () => {
@@ -190,6 +207,20 @@ export function AppShell() {
   }, [location.pathname]);
 
   useEffect(() => {
+    if (role !== 'stylist') return;
+    const allowed = new Set([
+      '/app',
+      '/app/calendar',
+      '/app/front-desk',
+      '/app/pos',
+      '/app/clients',
+      '/app/services',
+      '/app/inventory',
+    ]);
+    if (!allowed.has(location.pathname)) navigate('/app', { replace: true });
+  }, [role, location.pathname, navigate]);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
@@ -205,6 +236,17 @@ export function AppShell() {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
+
+  if (auth.apiEnabled && !auth.isDemo && !cloudReady) {
+    return (
+      <div className="app-cloud-loading">
+        <Logo />
+        <span className="auth-loading-line" />
+        <b>Loading your salon workspace…</b>
+        <span>Fetching your clients, bookings and payments securely.</span>
+      </div>
+    );
+  }
 
   return (
     <div className={`app-shell${collapsed ? ' collapsed' : ''}`}>
@@ -236,16 +278,16 @@ export function AppShell() {
         </div>
 
         <div className="workspace-switch">
-          <span className="workspace-avatar">SP</span>
+          <span className="workspace-avatar">{initials(salonName).slice(0, 2)}</span>
           <span className="workspace-copy">
-            <b>SalonPulse SoHo</b>
-            <em>Owner workspace</em>
+            <b>{salonName}</b>
+            <em>{auth.isDemo ? 'Demo workspace' : `${displayRole} account`}</em>
           </span>
           <ChevronDown />
         </div>
 
         <nav className="sidebar-nav" aria-label="Workspace">
-          {groups.map((group) => (
+          {visibleGroups.map((group) => (
             <div className="nav-group" key={group.label}>
               <span className="nav-group-label">{group.label}</span>
               {group.items.map((item) => {
@@ -290,10 +332,10 @@ export function AppShell() {
             <span>{offlineMode ? 'Offline — queued' : 'All systems calm'}</span>
           </button>
           <div className="sidebar-user">
-            <Avatar name="Jordan Lee" color="#E8674A" />
+            <Avatar name={displayName} color="#E8674A" />
             <span>
-              <b>Jordan Lee</b>
-              <em>Owner</em>
+              <b>{displayName}</b>
+              <em>{displayRole === 'owner' ? 'Owner' : displayRole === 'manager' ? 'Manager' : 'Stylist'}</em>
             </span>
             <button onClick={() => requestExit('signout')} aria-label="Sign out" title="Sign out">
               <LogOut />
@@ -525,13 +567,13 @@ export function AppShell() {
               {profileOpen && (
                 <div className="topbar-popover profile-popover">
                   <div className="profile-head">
-                    <Avatar name="Jordan Lee" color="#E8674A" size="lg" />
+                    <Avatar name={displayName} color="#E8674A" size="lg" />
                     <div>
-                      <b>Jordan Lee</b>
-                      <span>jordan@salonpulse.demo</span>
+                      <b>{displayName}</b>
+                      <span>{auth.user?.email ?? 'demo@salonpulse.space'}</span>
                     </div>
                   </div>
-                  <button onClick={() => navigate('/app/settings')}>
+                  <button onClick={() => navigate('/app/settings')} style={{ display: role === 'stylist' ? 'none' : undefined }}>
                     <Settings /> Workspace settings
                   </button>
                   <button onClick={() => navigate('/portal')}>
@@ -550,15 +592,17 @@ export function AppShell() {
                     }}
                   />
                   <hr />
-                  <button
-                    onClick={() => {
-                      downloadWorkspace();
-                      resetDemo();
-                      toast('Backup downloaded. Demo workspace reset to the original data.', 'info');
-                    }}
-                  >
-                    <ShieldCheck /> Reset demo data
-                  </button>
+                  {auth.isDemo && (
+                    <button
+                      onClick={() => {
+                        downloadWorkspace();
+                        resetDemo();
+                        toast('Backup downloaded. Demo workspace reset to the original data.', 'info');
+                      }}
+                    >
+                      <ShieldCheck /> Reset demo data
+                    </button>
+                  )}
                   <button className="danger" onClick={() => requestExit('signout')}>
                     <LogOut /> Sign out
                   </button>
@@ -577,7 +621,14 @@ export function AppShell() {
         <footer className="app-footer">
           <span>SalonPulse · salon.zstech.space</span>
           <span>
-            <span className="status-dot" /> Saved automatically in this browser
+            <span className="status-dot" />{' '}
+            {!auth.apiEnabled || auth.isDemo
+              ? 'Saved in this browser'
+              : syncStatus === 'saving'
+                ? 'Saving to your salon…'
+                : syncStatus === 'error'
+                  ? 'Cloud save needs attention'
+                  : 'Saved to your salon'}
           </span>
           <div className="app-footer-actions">
             <button
@@ -628,15 +679,19 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
   const { clients } = useSalon();
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const { role } = useAuth();
+  const activeRole = role ?? 'owner';
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
 
-  const allNav = groups.flatMap((group) => group.items);
+  const allNav = groups
+    .flatMap((group) => group.items)
+    .filter((item) => item.roles.includes(activeRole));
   const normalized = query.trim().toLowerCase();
   const navResults = allNav.filter((item) => item.label.toLowerCase().includes(normalized));
-  const clientResults = clients
+  const clientResults = (activeRole === 'client' ? [] : clients)
     .filter(
       (client) =>
         client.name.toLowerCase().includes(normalized) ||
@@ -644,8 +699,10 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
         client.email.toLowerCase().includes(normalized),
     )
     .slice(0, 5);
-  const actionResults = commandActions.filter((action) =>
-    action.label.toLowerCase().includes(normalized),
+  const actionResults = commandActions.filter(
+    (action) =>
+      (!action.roles || action.roles.includes(activeRole)) &&
+      action.label.toLowerCase().includes(normalized),
   );
 
   const go = (to: string) => {

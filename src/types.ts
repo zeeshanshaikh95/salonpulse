@@ -188,6 +188,22 @@ export interface WorkspaceData {
   notifications: Notification[];
   cart: CartItem[];
   transactions: Transaction[];
+  settings?: SalonSettings;
+}
+
+export interface SalonSettings {
+  onlineBooking: boolean;
+  deposits: boolean;
+  waitlist: boolean;
+  buffer: boolean;
+  reminders: boolean;
+  reviewRequest: boolean;
+  lowStock: boolean;
+  quietHours: boolean;
+  tips: boolean;
+  giftCards: boolean;
+  twoFactor: boolean;
+  managerApproval: boolean;
 }
 
 export interface WorkspaceBackup {

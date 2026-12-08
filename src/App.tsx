@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { AuthProvider } from './auth/AuthProvider';
+import { AppGuard, PortalGuard } from './auth/Guards';
 import { SalonProvider } from './store';
 import { ToastViewport } from './components/ui';
 import { LandingPage } from './pages/LandingPage';
@@ -70,34 +72,36 @@ function NotFoundPage() {
 export function App() {
   return (
     <BrowserRouter>
-      <SalonProvider>
-        <ScrollToTop />
-        <Routes>
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/book" element={<BookingPage />} />
-          <Route path="/portal" element={<ClientPortalPage />} />
-          <Route path="/app" element={<AppShell />}>
-            <Route index element={<DashboardPage />} />
-            <Route path="calendar" element={<CalendarPage />} />
-            <Route path="front-desk" element={<FrontDeskPage />} />
-            <Route path="clients" element={<ClientsPage />} />
-            <Route path="pos" element={<PosPage />} />
-            <Route path="services" element={<ServicesPage />} />
-            <Route path="team" element={<TeamPage />} />
-            <Route path="inventory" element={<InventoryPage />} />
-            <Route path="marketing" element={<MarketingPage />} />
-            <Route path="memberships" element={<MembershipsPage />} />
-            <Route path="gift-cards" element={<GiftCardsPage />} />
-            <Route path="reports" element={<ReportsPage />} />
-            <Route path="payroll" element={<PayrollPage />} />
-            <Route path="settings" element={<SettingsPage />} />
-          </Route>
-          <Route path="/app/*" element={<Navigate to="/app" replace />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-        <ToastViewport />
-      </SalonProvider>
+      <AuthProvider>
+        <SalonProvider>
+          <ScrollToTop />
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/book" element={<BookingPage />} />
+            <Route path="/portal" element={<PortalGuard><ClientPortalPage /></PortalGuard>} />
+            <Route path="/app" element={<AppGuard><AppShell /></AppGuard>}>
+              <Route index element={<DashboardPage />} />
+              <Route path="calendar" element={<CalendarPage />} />
+              <Route path="front-desk" element={<FrontDeskPage />} />
+              <Route path="clients" element={<ClientsPage />} />
+              <Route path="pos" element={<PosPage />} />
+              <Route path="services" element={<ServicesPage />} />
+              <Route path="team" element={<TeamPage />} />
+              <Route path="inventory" element={<InventoryPage />} />
+              <Route path="marketing" element={<MarketingPage />} />
+              <Route path="memberships" element={<MembershipsPage />} />
+              <Route path="gift-cards" element={<GiftCardsPage />} />
+              <Route path="reports" element={<ReportsPage />} />
+              <Route path="payroll" element={<PayrollPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+            </Route>
+            <Route path="/app/*" element={<Navigate to="/app" replace />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+          <ToastViewport />
+        </SalonProvider>
+      </AuthProvider>
     </BrowserRouter>
   );
 }

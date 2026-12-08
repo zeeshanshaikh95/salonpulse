@@ -23,6 +23,13 @@ import {
   taskSeed,
 } from './data';
 import { TODAY, initials } from './lib';
+import { useAuth } from './auth/AuthProvider';
+import {
+  apiEnabled as cloudEnabled,
+  getWorkspace,
+  saveWorkspace,
+  type AuthSession,
+} from './api';
 import {
   backupFilename,
   backupSummary,
@@ -42,12 +49,29 @@ import type {
   Notification,
   Product,
   QueueEntry,
+  SalonSettings,
   Service,
   Staff,
   Task,
   Transaction,
   WorkspaceBackup,
+  WorkspaceData,
 } from './types';
+
+const DEFAULT_SETTINGS: SalonSettings = {
+  onlineBooking: true,
+  deposits: true,
+  waitlist: true,
+  buffer: true,
+  reminders: true,
+  reviewRequest: true,
+  lowStock: true,
+  quietHours: true,
+  tips: true,
+  giftCards: true,
+  twoFactor: true,
+  managerApproval: true,
+};
 
 interface SalonState {
   clients: Client[];
@@ -64,6 +88,7 @@ interface SalonState {
   notifications: Notification[];
   cart: CartItem[];
   transactions: Transaction[];
+  settings: SalonSettings;
 }
 
 const STORAGE_KEY = 'salonpulse:workspace:v1';
@@ -82,6 +107,7 @@ const initialState: SalonState = {
   tasks: taskSeed,
   notifications: notificationSeed,
   cart: [],
+  settings: DEFAULT_SETTINGS,
   transactions: [
     {
       id: 'tx-seed-1',
@@ -121,13 +147,70 @@ function loadState(): SalonState {
   }
 }
 
+const EMPTY_STATE: SalonState = {
+  clients: [],
+  appointments: [],
+  staff: [],
+  services: [],
+  products: [],
+  campaigns: [],
+  automations: [],
+  memberships: [],
+  giftCards: [],
+  queue: [],
+  tasks: [],
+  notifications: [],
+  cart: [],
+  transactions: [],
+  settings: DEFAULT_SETTINGS,
+};
+
+function workspaceFromRemote(data: Partial<WorkspaceData> | null | undefined): SalonState {
+  const list = <T,>(value: T[] | undefined): T[] => (Array.isArray(value) ? value : []);
+  return {
+    clients: list(data?.clients as Client[] | undefined),
+    appointments: list(data?.appointments as Appointment[] | undefined),
+    staff: list(data?.staff as Staff[] | undefined),
+    services: list(data?.services as Service[] | undefined),
+    products: list(data?.products as Product[] | undefined),
+    campaigns: list(data?.campaigns as Campaign[] | undefined),
+    automations: list(data?.automations as Automation[] | undefined),
+    memberships: list(data?.memberships as MembershipPlan[] | undefined),
+    giftCards: list(data?.giftCards as GiftCard[] | undefined),
+    queue: list(data?.queue as QueueEntry[] | undefined),
+    tasks: list(data?.tasks as Task[] | undefined),
+    notifications: list(data?.notifications as Notification[] | undefined),
+    cart: list(data?.cart as CartItem[] | undefined),
+    transactions: list(data?.transactions as Transaction[] | undefined),
+    settings: { ...DEFAULT_SETTINGS, ...(data?.settings ?? {}) },
+  };
+}
+
+function isWorkspaceEmpty(data: Partial<WorkspaceData> | null | undefined): boolean {
+  if (!data) return true;
+  return (
+    (data.clients?.length ?? 0) === 0 &&
+    (data.appointments?.length ?? 0) === 0 &&
+    (data.services?.length ?? 0) === 0 &&
+    (data.staff?.length ?? 0) === 0 &&
+    (data.transactions?.length ?? 0) === 0
+  );
+}
+
+function emptyWorkspaceFromRemote(data: Partial<WorkspaceData> | null | undefined): SalonState {
+  return workspaceFromRemote(data ?? EMPTY_STATE);
+}
+
 type Tone = 'success' | 'info' | 'warn' | 'error';
 type Toast = { id: number; message: string; tone: Tone };
+type SyncStatus = 'local' | 'loading' | 'saving' | 'saved' | 'error';
 
 interface SalonContextValue extends SalonState {
   toast: (message: string, tone?: Tone) => void;
   toasts: Toast[];
   dismissToast: (id: number) => void;
+  syncStatus: SyncStatus;
+  cloudReady: boolean;
   addClient: (client: Omit<Client, 'id' | 'color' | 'visits' | 'lifetimeSpend' | 'loyaltyPoints'>) => Client;
   addAppointment: (appointment: Omit<Appointment, 'id'>) => Appointment;
   setAppointmentStatus: (id: string, status: AppointmentStatus) => void;
@@ -154,6 +237,7 @@ interface SalonContextValue extends SalonState {
   updateQueueStatus: (id: string, status: QueueEntry['status']) => void;
   addQueueEntry: (entry: Omit<QueueEntry, 'id' | 'waitingSince' | 'color'>) => void;
   markNotificationsRead: () => void;
+  updateSettings: (patch: Partial<SalonSettings>) => void;
   downloadWorkspace: () => { filename: string; backup: WorkspaceBackup };
   restoreWorkspace: (raw: string) => { ok: boolean; error?: string; summary?: string };
   resetDemo: () => void;
@@ -168,18 +252,31 @@ function nextId(prefix: string): string {
 }
 
 export function SalonProvider({ children }: { children: ReactNode }) {
+  const auth = useAuth();
+  const apiSession: AuthSession | null =
+    auth.apiEnabled && !auth.isDemo ? auth.session : null;
+  const apiMode = Boolean(apiSession && auth.user && auth.role !== 'client');
+
   const [state, setState] = useState<SalonState>(loadState);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(apiMode ? 'loading' : 'local');
+  const [cloudReady, setCloudReady] = useState(!apiMode);
   const timerIds = useRef<number[]>([]);
+  const stateRef = useRef(state);
+  const versionRef = useRef(0);
+  const lastSyncErrorRef = useRef<string | null>(null);
+
+  stateRef.current = state;
 
   useEffect(() => {
+    if (apiMode) return;
     try {
       const persisted = { ...state, cart: [] };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
     } catch {
       // Persistence is a demo convenience; never block the UI on it.
     }
-  }, [state]);
+  }, [state, apiMode]);
 
   useEffect(
     () => () => {
@@ -187,6 +284,105 @@ export function SalonProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
+
+  // Load the cloud workspace whenever a staff account signs in.
+  useEffect(() => {
+    if (!apiMode || !apiSession) {
+      setSyncStatus('local');
+      setCloudReady(true);
+      return;
+    }
+
+    let cancelled = false;
+    const snapshotBeforeLoad = stateRef.current;
+    const freshSignup = (() => {
+      try {
+        return sessionStorage.getItem('salonpulse:just-registered') === '1';
+      } catch {
+        return false;
+      }
+    })();
+
+    setCloudReady(false);
+    setSyncStatus('loading');
+
+    (async () => {
+      try {
+        const remote = await getWorkspace(apiSession);
+        if (cancelled) return;
+
+        if (remote.data && !isWorkspaceEmpty(remote.data)) {
+          setState(workspaceFromRemote(remote.data));
+          versionRef.current = remote.version;
+        } else if (freshSignup) {
+          // A brand-new salon gets the sample workspace it was just exploring.
+          setState(snapshotBeforeLoad);
+          versionRef.current = remote.version;
+        } else {
+          setState(emptyWorkspaceFromRemote(remote.empty));
+          versionRef.current = remote.version;
+        }
+
+        if (freshSignup) {
+          try {
+            sessionStorage.removeItem('salonpulse:just-registered');
+          } catch {
+            // ignore
+          }
+          auth.clearJustRegistered();
+        }
+
+        lastSyncErrorRef.current = null;
+        setCloudReady(true);
+        setSyncStatus('saved');
+      } catch (error) {
+        if (cancelled) return;
+        setSyncStatus('error');
+        setCloudReady(true);
+        toast(
+          error instanceof Error
+            ? `Cloud workspace could not load: ${error.message}`
+            : 'Cloud workspace could not load.',
+          'error',
+        );
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // The token identifies the account; the rest of auth is stable for that token.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiMode, apiSession?.token]);
+
+  // Push changes back to the cloud with a short debounce.
+  useEffect(() => {
+    if (!apiMode || !apiSession || !cloudReady) return;
+
+    const timeout = window.setTimeout(async () => {
+      setSyncStatus('saving');
+      try {
+        const result = await saveWorkspace(
+          apiSession,
+          state as WorkspaceData,
+          versionRef.current,
+        );
+        versionRef.current = result.version;
+        lastSyncErrorRef.current = null;
+        setSyncStatus('saved');
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Could not save to the cloud.';
+        if (message !== lastSyncErrorRef.current) {
+          lastSyncErrorRef.current = message;
+          toast(message, 'error');
+        }
+        setSyncStatus('error');
+      }
+    }, 800);
+
+    return () => window.clearTimeout(timeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, apiMode, cloudReady, apiSession?.token]);
 
   const dismissToast = useCallback((id: number) => {
     setToasts((current) => current.filter((item) => item.id !== id));
@@ -514,6 +710,13 @@ export function SalonProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
+  const updateSettings = useCallback<SalonContextValue['updateSettings']>((patch) => {
+    setState((current) => ({
+      ...current,
+      settings: { ...current.settings, ...patch },
+    }));
+  }, []);
+
   const resetDemo = useCallback(() => {
     setState(initialState);
     try {
@@ -549,6 +752,8 @@ export function SalonProvider({ children }: { children: ReactNode }) {
       toast,
       toasts,
       dismissToast,
+      syncStatus,
+      cloudReady,
       addClient,
       addAppointment,
       setAppointmentStatus,
@@ -575,6 +780,7 @@ export function SalonProvider({ children }: { children: ReactNode }) {
       updateQueueStatus,
       addQueueEntry,
       markNotificationsRead,
+      updateSettings,
       downloadWorkspace,
       restoreWorkspace,
       resetDemo,
@@ -584,6 +790,8 @@ export function SalonProvider({ children }: { children: ReactNode }) {
       toast,
       toasts,
       dismissToast,
+      syncStatus,
+      cloudReady,
       addClient,
       addAppointment,
       setAppointmentStatus,
@@ -610,6 +818,7 @@ export function SalonProvider({ children }: { children: ReactNode }) {
       updateQueueStatus,
       addQueueEntry,
       markNotificationsRead,
+      updateSettings,
       downloadWorkspace,
       restoreWorkspace,
       resetDemo,

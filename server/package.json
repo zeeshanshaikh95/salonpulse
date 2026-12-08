@@ -1,0 +1,33 @@
+{
+  "name": "salonpulse-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SalonPulse multi-tenant API, auth, audit, backups and Stripe payments",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit",
+    "db:migrate": "tsx src/migrate.ts",
+    "db:reset": "tsx src/reset.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.2",
+    "@hono/node-server": "^2.1.11",
+    "@neondatabase/serverless": "^1.2.2",
+    "hono": "^5.0.0",
+    "jose": "^6.3.1",
+    "stripe": "^23.2.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "dotenv": "^18.0.10",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

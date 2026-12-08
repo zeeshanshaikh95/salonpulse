@@ -7,6 +7,7 @@ import './styles/app.css';
 import './styles/app-pages.css';
 import './styles/public.css';
 import './styles/help.css';
+import './styles/auth.css';
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -15,24 +15,80 @@ import {
   Phone,
 } from 'lucide-react';
 import { useSalon } from '../store';
+import { useAuth } from '../auth/AuthProvider';
+import { getClientPortal, type ClientPortalData } from '../api';
 import { Avatar, Logo, Progress, StatusBadge } from '../components/ui';
 import { currency, prettyDate, timeLabel } from '../lib';
 
 export function ClientPortalPage() {
-  const { clients, appointments, memberships, giftCards } = useSalon();
-  const client = clients[0];
+  const store = useSalon();
+  const auth = useAuth();
+  const [portal, setPortal] = useState<ClientPortalData | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [tab, setTab] = useState<'upcoming' | 'history' | 'rewards' | 'gift'>('upcoming');
+
+  useEffect(() => {
+    if (!auth.apiEnabled || auth.isDemo || auth.role !== 'client' || !auth.session) return;
+    let cancelled = false;
+    setLoading(true);
+    getClientPortal(auth.session)
+      .then((data) => {
+        if (!cancelled) setPortal(data);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          store.toast(
+            error instanceof Error ? error.message : 'Your client portal could not load.',
+            'error',
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Load once for the signed-in client.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auth.apiEnabled, auth.isDemo, auth.role, auth.session?.token]);
+
+  const client = portal?.client ?? store.clients[0] ?? null;
+  const appointments = portal?.appointments ?? store.appointments;
+  const memberships = portal?.memberships ?? store.memberships;
+  const giftCards = portal?.giftCards ?? store.giftCards;
+  const salonName = portal?.salonName ?? 'The Gilded Room';
+
+  if (!client) {
+    return (
+      <div className="portal-page">
+        <div className="portal-empty-state">
+          <Logo />
+          <h1 className="display">Your portal is being prepared.</h1>
+          <p>
+            {loading
+              ? 'Loading your appointments and rewards…'
+              : 'Ask your salon to link your login to your client record.'}
+          </p>
+          <Link className="btn btn-outline" to="/">
+            Back to SalonPulse
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   const plan = memberships.find((item) => item.id === client.memberPlanId);
   const clientAppointments = appointments.filter((appointment) => appointment.clientId === client.id);
   const upcoming = clientAppointments.filter((appointment) => appointment.status === 'confirmed');
   const past = clientAppointments.filter((appointment) => appointment.status === 'completed');
-  const [tab, setTab] = useState<'upcoming' | 'history' | 'rewards' | 'gift'>('upcoming');
 
   return (
     <div className="portal-page">
       <header className="portal-header">
         <div className="container portal-header-inner">
           <Link to="/"><Logo /></Link>
-          <span className="portal-header-salon">The Gilded Room</span>
+          <span className="portal-header-salon">{salonName}</span>
           <div className="portal-header-right">
             <Link to="/book" className="btn btn-sm btn-primary">Book again <ArrowRight /></Link>
             <span className="portal-avatar"><Avatar name={client.name} color={client.color} /><b>{client.name.split(' ')[0]}</b></span>
