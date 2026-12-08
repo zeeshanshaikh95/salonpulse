@@ -21,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useSalon } from '../../store';
+import { useAuth } from '../../auth/AuthProvider';
 import {
   Avatar,
   AreaChart,
@@ -31,9 +32,22 @@ import {
   StatusBadge,
 } from '../../components/ui';
 import { NewAppointmentModal } from '../../components/NewAppointmentModal';
-import { currency, longDate, minutesFromTime, timeLabel, TODAY } from '../../lib';
+import {
+  addDays,
+  currency,
+  dateKey,
+  longDate,
+  minutesFromTime,
+  timeLabel,
+  TODAY,
+  weekdayShort,
+} from '../../lib';
+import type { Appointment } from '../../types';
+
+const MIX_COLORS = ['#E8674A', '#2F7D6D', '#C29238', '#327AA3', '#7C63B0', '#D06E9A'];
 
 export function DashboardPage() {
+  const auth = useAuth();
   const {
     appointments,
     staff,
@@ -43,66 +57,144 @@ export function DashboardPage() {
     clients,
     products,
     campaigns,
+    automations,
+    services,
+    transactions,
+    queue,
+    notifications,
   } = useSalon();
   const [newOpen, setNewOpen] = useState(false);
 
-  const todays = useMemo(
+  const todayAppointments = useMemo(
     () => appointments.filter((appointment) => appointment.date === TODAY),
     [appointments],
   );
-  const revenue = todays.reduce((sum, appointment) => sum + appointment.price, 0);
-  const confirmed = todays.filter((appointment) => appointment.status === 'confirmed').length;
-  const inChair = todays.filter((appointment) => appointment.status === 'in-service').length;
-  const waiting = todays.filter((appointment) => appointment.status === 'checked-in').length;
-  const completed = todays.filter((appointment) => appointment.status === 'completed').length;
-  const utilization = Math.round(
-    staff.filter((member) => member.clockedIn).reduce((sum, member) => sum + member.utilization, 0) /
-      Math.max(1, staff.filter((member) => member.clockedIn).length),
+
+  const todayRevenue = todayAppointments
+    .filter((appointment) => appointment.status !== 'cancelled' && appointment.status !== 'no-show')
+    .reduce((sum, appointment) => sum + appointment.price, 0);
+  const confirmed = todayAppointments.filter((appointment) => appointment.status === 'confirmed').length;
+  const inChair = todayAppointments.filter((appointment) => appointment.status === 'in-service').length;
+  const checkedIn = todayAppointments.filter((appointment) => appointment.status === 'checked-in').length;
+  const completed = todayAppointments.filter((appointment) => appointment.status === 'completed').length;
+  const onFloor = staff.filter((member) => member.clockedIn).length;
+  const utilization = onFloor
+    ? Math.round(
+        staff.filter((member) => member.clockedIn).reduce((sum, member) => sum + member.utilization, 0) /
+          onFloor,
+      )
+    : 0;
+
+  const futureAppointments = appointments.filter(
+    (appointment) => appointment.date >= TODAY && appointment.status === 'confirmed',
   );
+  const rebookedClients = new Set(futureAppointments.map((appointment) => appointment.clientId));
+  const rebookRate = clients.length
+    ? Math.round((rebookedClients.size / clients.length) * 100)
+    : 0;
+
   const now = new Date();
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
-  const upNext = [...todays]
-    .filter((appointment) => {
-      const end = minutesFromTime(appointment.start) + appointment.duration;
-      return end >= Math.min(nowMinutes, 9 * 60) && appointment.status === 'confirmed';
-    })
+  const upNext = [...todayAppointments]
+    .filter(
+      (appointment) =>
+        appointment.status === 'confirmed' || appointment.status === 'checked-in',
+    )
     .sort((a, b) => minutesFromTime(a.start) - minutesFromTime(b.start))
     .slice(0, 5);
 
-  const mix = useMemo(() => {
-    const categories: Record<string, number> = {};
-    todays.forEach((appointment) => {
-      const category =
-        appointment.serviceName.includes('Cut') || appointment.serviceName.includes('Blow')
-          ? 'Hair'
-          : appointment.serviceName.includes('Gloss') || appointment.serviceName.includes('Balayage')
-            ? 'Colour'
-            : appointment.serviceName.includes('Skin') || appointment.serviceName.includes('LED')
-              ? 'Skin'
-              : appointment.serviceName.includes('Gel') || appointment.serviceName.includes('Pedicure')
-                ? 'Nails'
-                : 'Other';
-      categories[category] = (categories[category] ?? 0) + appointment.price;
+  const lastSevenDays = useMemo(() => {
+    const days = Array.from({ length: 7 }, (_, index) => dateKey(addDays(new Date(), index - 6)));
+    return days.map((date) => {
+      const dayAppointments = appointments.filter(
+        (appointment) =>
+          appointment.date === date &&
+          appointment.status !== 'cancelled' &&
+          appointment.status !== 'no-show',
+      );
+      return {
+        date,
+        label: weekdayShort(date),
+        value: dayAppointments.reduce((sum, appointment) => sum + appointment.price, 0),
+        count: dayAppointments.length,
+      };
     });
-    return [
-      { label: 'Colour', value: 710, color: '#E8674A' },
-      { label: 'Hair', value: 520, color: '#2F7D6D' },
-      { label: 'Skin', value: 425, color: '#C29238' },
-      { label: 'Nails', value: 75, color: '#327AA3' },
-      { label: 'Other', value: categories.Other ?? 280, color: '#7C63B0' },
-    ];
-  }, [todays]);
+  }, [appointments]);
 
+  const weekRevenue = lastSevenDays.reduce((sum, day) => sum + day.value, 0);
+  const weekClients = new Set(
+    appointments
+      .filter((appointment) => appointment.date >= dateKey(addDays(new Date(), -6)))
+      .map((appointment) => appointment.clientId),
+  ).size;
+  const weekAppointments = appointments.filter(
+    (appointment) => appointment.date >= dateKey(addDays(new Date(), -6)),
+  ).length;
+  const averageSpend = weekAppointments ? Math.round(weekRevenue / weekAppointments) : 0;
+  const previousWeekRevenue = appointments
+    .filter((appointment) => {
+      const date = appointment.date;
+      return (
+        date >= dateKey(addDays(new Date(), -13)) &&
+        date < dateKey(addDays(new Date(), -6))
+      );
+    })
+    .reduce((sum, appointment) => sum + appointment.price, 0);
+  const weekGrowth =
+    previousWeekRevenue > 0
+      ? ((weekRevenue - previousWeekRevenue) / previousWeekRevenue) * 100
+      : null;
+
+  const mix = useMemo(() => {
+    const totals = new Map<string, number>();
+    todayAppointments
+      .filter((appointment) => appointment.status !== 'cancelled' && appointment.status !== 'no-show')
+      .forEach((appointment) => {
+        const service = services.find((item) => item.id === appointment.serviceId);
+        const label = service?.category ?? 'Other';
+        totals.set(label, (totals.get(label) ?? 0) + appointment.price);
+      });
+    return [...totals.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([label, value], index) => ({
+        label,
+        value,
+        color: MIX_COLORS[index % MIX_COLORS.length],
+      }));
+  }, [todayAppointments, services]);
+
+  const mixTotal = mix.reduce((sum, item) => sum + item.value, 0);
+  const activeMembers = new Set(
+    todayAppointments
+      .map((appointment) => clients.find((client) => client.id === appointment.clientId))
+      .filter((client) => client?.memberPlanId)
+      .map((client) => client?.id),
+  ).size;
   const openTasks = tasks.filter((task) => !task.done).length;
   const lowStock = products.filter((product) => product.stock <= product.reorderAt).length;
   const activeCampaigns = campaigns.filter((campaign) => campaign.status === 'Active').length;
+  const activeAutomations = automations.filter((automation) => automation.active).length;
+  const queueWaiting = queue.filter((entry) => entry.status === 'Waiting').length;
+
+  const firstName = (auth.user?.name ?? 'there').split(' ')[0];
+  const salonName = auth.user?.salonName ?? 'your salon';
+  const showSetup = services.length === 0 || staff.length === 0 || clients.length === 0;
+  const dataEmpty =
+    todayAppointments.length === 0 &&
+    clients.length === 0 &&
+    services.length === 0 &&
+    staff.length === 0;
 
   return (
     <>
       <PageHeader
         eyebrow={longDate(TODAY)}
-        title="Good morning, Jordan."
-        description={`Here’s the pulse of SoHo right now. Three guests are waiting, the team is on the floor, and the day is ${utilization}% booked.`}
+        title={`Good morning, ${firstName}.`}
+        description={
+          dataEmpty
+            ? `Welcome to ${salonName}. Add your services and team, then your day will appear here.`
+            : `${salonName} has ${todayAppointments.length} appointment${todayAppointments.length === 1 ? '' : 's'} today, ${inChair} in the chair, and ${queueWaiting} waiting.`
+        }
         actions={
           <>
             <Link className="btn btn-outline" to="/app/reports">
@@ -115,19 +207,55 @@ export function DashboardPage() {
         }
       />
 
+      {showSetup && (
+        <section className="setup-card">
+          <div className="setup-copy">
+            <span className="badge badge-lime">Set up</span>
+            <h2>Let’s get {salonName} ready.</h2>
+            <p>
+              Nothing here is pre-filled. Add your real services, team and opening details — then
+              your dashboard and booking page will fill up naturally.
+            </p>
+          </div>
+          <div className="setup-steps">
+            <Link to="/app/services" className={services.length ? 'done' : ''}>
+              <span>{services.length ? <Check /> : '1'}</span>
+              <b>Add your services</b>
+              <em>{services.length ? `${services.length} added` : 'Names, prices, timings'}</em>
+            </Link>
+            <Link to="/app/team" className={staff.length ? 'done' : ''}>
+              <span>{staff.length ? <Check /> : '2'}</span>
+              <b>Add your team</b>
+              <em>{staff.length ? `${staff.length} added` : 'Who works with you'}</em>
+            </Link>
+            <Link to="/app/settings" className="done">
+              <span><Check /></span>
+              <b>Set your details</b>
+              <em>Hours, address, policies</em>
+            </Link>
+            <Link to="/book">
+              <span>4</span>
+              <b>Share your booking page</b>
+              <em>Let clients book online</em>
+            </Link>
+          </div>
+        </section>
+      )}
+
       <div className="pulse-strip">
         <div className="pulse-strip-left">
           <span className="live-ring" />
           <div>
-            <b>Today is moving</b>
+            <b>{dataEmpty ? 'A quiet start' : 'Today is moving'}</b>
             <span>
-              {waiting} checked in · {inChair} in service · {completed} finished · 3 waiting
+              {checkedIn} checked in · {inChair} in service · {completed} finished · {queueWaiting}{' '}
+              waiting
             </span>
           </div>
         </div>
         <div className="pulse-strip-right">
           <span><Clock3 /> Next up</span>
-          <b>{upNext[0] ? `${timeLabel(upNext[0].start)} · ${upNext[0].clientName}` : 'All clear'}</b>
+          <b>{upNext[0] ? `${timeLabel(upNext[0].start)} · ${upNext[0].clientName}` : 'Nothing booked'}</b>
           <Link to="/app/front-desk">
             Front desk <ArrowRight />
           </Link>
@@ -140,11 +268,10 @@ export function DashboardPage() {
             <span className="kpi-label">Sales today</span>
             <span className="kpi-icon coral"><CircleDollarSign /></span>
           </div>
-          <div className="kpi-value">{currency(revenue)}</div>
+          <div className="kpi-value">{currency(todayRevenue)}</div>
           <div className="kpi-foot">
-            <span className="trend up"><TrendingUp /> +12.4%</span>
-            <span>vs. last Friday</span>
-            <Sparkline values={[8, 10, 9, 14, 13, 18, 22, 24]} color="var(--coral)" fill />
+            <span>From {todayAppointments.length} appointment{todayAppointments.length === 1 ? '' : 's'}</span>
+            <Sparkline values={lastSevenDays.map((day) => day.value)} color="var(--coral)" fill />
           </div>
         </article>
         <article className="kpi-card">
@@ -152,11 +279,10 @@ export function DashboardPage() {
             <span className="kpi-label">Appointments</span>
             <span className="kpi-icon teal"><CalendarPlus /></span>
           </div>
-          <div className="kpi-value">{todays.length}</div>
+          <div className="kpi-value">{todayAppointments.length}</div>
           <div className="kpi-foot">
-            <span className="trend up"><TrendingUp /> +3</span>
-            <span>vs. last Friday</span>
-            <Sparkline values={[10, 14, 12, 18, 16, 18, 15, 20]} color="var(--teal)" fill />
+            <span>{confirmed} confirmed · {completed} completed</span>
+            <Sparkline values={lastSevenDays.map((day) => day.count)} color="var(--teal)" fill />
           </div>
         </article>
         <article className="kpi-card">
@@ -167,7 +293,7 @@ export function DashboardPage() {
           <div className="kpi-value">{utilization}%</div>
           <div className="kpi-foot kpi-progress">
             <Progress value={utilization} color="var(--plum)" />
-            <span>Target 85%</span>
+            <span>{onFloor ? `${onFloor} team member${onFloor === 1 ? '' : 's'} on the floor` : 'Add your team to start'}</span>
           </div>
         </article>
         <article className="kpi-card">
@@ -175,11 +301,10 @@ export function DashboardPage() {
             <span className="kpi-label">Rebooked</span>
             <span className="kpi-icon gold"><WalletCards /></span>
           </div>
-          <div className="kpi-value">68%</div>
+          <div className="kpi-value">{rebookRate}%</div>
           <div className="kpi-foot">
-            <span className="trend up"><TrendingUp /> +6 pts</span>
-            <span>this month</span>
-            <Sparkline values={[12, 11, 14, 13, 16, 15, 18]} color="var(--gold)" fill />
+            <span>{rebookedClients.size} of {clients.length} clients have a future booking</span>
+            <Sparkline values={[rebookRate, rebookRate, rebookRate, rebookRate, rebookRate, rebookRate, rebookRate]} color="var(--gold)" fill />
           </div>
         </article>
       </div>
@@ -191,45 +316,41 @@ export function DashboardPage() {
               <span className="panel-kicker">Sales</span>
               <h2>This week’s money</h2>
             </div>
-            <div className="panel-actions">
-              <span className="chart-legend"><i /> Sales</span>
-              <div className="tabs small">
-                <button className="active">Week</button>
-                <button>Month</button>
-              </div>
-            </div>
+            <span className="chart-legend"><i /> Sales</span>
           </div>
           <div className="revenue-summary">
             <div>
-              <b>$29,170</b>
+              <b>{currency(weekRevenue)}</b>
               <span>7-day total</span>
             </div>
             <div>
-              <span className="trend up"><TrendingUp /> +18.2%</span>
-              <span>vs. last week</span>
+              {weekGrowth !== null ? (
+                <span className={`trend ${weekGrowth >= 0 ? 'up' : 'down'}`}>
+                  <TrendingUp /> {weekGrowth >= 0 ? '+' : ''}{weekGrowth.toFixed(1)}%
+                </span>
+              ) : (
+                <span className="muted">No previous week yet</span>
+              )}
+              <span>vs. previous week</span>
             </div>
             <div>
               <span>Average spend</span>
-              <b>$167</b>
+              <b>{currency(averageSpend)}</b>
             </div>
             <div>
               <span>Clients seen</span>
-              <b>242</b>
+              <b>{weekClients}</b>
             </div>
           </div>
-          <AreaChart
-            data={[
-              { label: 'Mon', value: 3120 },
-              { label: 'Tue', value: 2860 },
-              { label: 'Wed', value: 3740 },
-              { label: 'Thu', value: 4210 },
-              { label: 'Fri', value: 4980 },
-              { label: 'Sat', value: 6420 },
-              { label: 'Sun', value: 3840 },
-            ]}
-            height={188}
-            color="var(--coral)"
-          />
+          {weekRevenue > 0 ? (
+            <AreaChart data={lastSevenDays} height={188} color="var(--coral)" />
+          ) : (
+            <div className="chart-empty">
+              <CircleDollarSign />
+              <b>No sales recorded yet</b>
+              <span>Sales will appear here as soon as you take a payment.</span>
+            </div>
+          )}
         </section>
 
         <section className="panel mix-panel">
@@ -242,12 +363,22 @@ export function DashboardPage() {
               Details <ChevronRight />
             </Link>
           </div>
-          <Donut segments={mix} center="$2.4k" sub="today" size={150} />
-          <div className="mix-foot">
-            <span><Scissors /> 15 services</span>
-            <span><Boxes /> 4 retail</span>
-            <span><WalletCards /> 8 member visits</span>
-          </div>
+          {mixTotal > 0 ? (
+            <>
+              <Donut segments={mix} center={currency(mixTotal)} sub="today" size={150} />
+              <div className="mix-foot">
+                <span><Scissors /> {services.length} services</span>
+                <span><Boxes /> {products.length} retail</span>
+                <span><WalletCards /> {activeMembers} member visits</span>
+              </div>
+            </>
+          ) : (
+            <div className="chart-empty">
+              <Scissors />
+              <b>Nothing sold today yet</b>
+              <span>Your service mix appears after the first sale.</span>
+            </div>
+          )}
         </section>
 
         <section className="panel schedule-panel">
@@ -260,38 +391,48 @@ export function DashboardPage() {
               Full calendar <ChevronRight />
             </Link>
           </div>
-          <div className="schedule-list">
-            {upNext.map((appointment) => {
-              const client = clients.find((item) => item.id === appointment.clientId);
-              const member = staff.find((item) => item.id === appointment.staffId);
-              return (
-                <div className="schedule-row" key={appointment.id}>
-                  <div className="schedule-time">
-                    <b>{timeLabel(appointment.start)}</b>
-                    <span>{appointment.duration} min</span>
+          {upNext.length > 0 ? (
+            <div className="schedule-list">
+              {upNext.map((appointment) => {
+                const client = clients.find((item) => item.id === appointment.clientId);
+                const member = staff.find((item) => item.id === appointment.staffId);
+                return (
+                  <div className="schedule-row" key={appointment.id}>
+                    <div className="schedule-time">
+                      <b>{timeLabel(appointment.start)}</b>
+                      <span>{appointment.duration} min</span>
+                    </div>
+                    <Avatar name={appointment.clientName} color={client?.color} size="sm" />
+                    <div className="schedule-main">
+                      <b>{appointment.clientName}</b>
+                      <span>{appointment.serviceName}</span>
+                    </div>
+                    <div className="schedule-staff">
+                      <span className="staff-dot" style={{ background: member?.color }} />
+                      {member?.name.split(' ')[0] ?? 'Team'}
+                    </div>
+                    <StatusBadge status={appointment.status} />
+                    <button
+                      className="icon-btn sm"
+                      onClick={() => checkInAppointment(appointment.id)}
+                      aria-label={`Check in ${appointment.clientName}`}
+                      title="Check in"
+                    >
+                      <Check />
+                    </button>
                   </div>
-                  <Avatar name={appointment.clientName} color={client?.color} size="sm" />
-                  <div className="schedule-main">
-                    <b>{appointment.clientName}</b>
-                    <span>{appointment.serviceName}</span>
-                  </div>
-                  <div className="schedule-staff">
-                    <span className="staff-dot" style={{ background: member?.color }} />
-                    {member?.name.split(' ')[0]}
-                  </div>
-                  <StatusBadge status={appointment.status} />
-                  <button
-                    className="icon-btn sm"
-                    onClick={() => checkInAppointment(appointment.id)}
-                    aria-label={`Check in ${appointment.clientName}`}
-                    title="Check in"
-                  >
-                    <Check />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="chart-empty compact">
+              <CalendarPlus />
+              <b>No appointments today</b>
+              <button className="btn btn-sm btn-outline" onClick={() => setNewOpen(true)}>
+                <Plus /> Book someone
+              </button>
+            </div>
+          )}
         </section>
 
         <section className="panel team-panel">
@@ -304,28 +445,40 @@ export function DashboardPage() {
               Schedule <ChevronRight />
             </Link>
           </div>
-          <div className="team-pulse-list">
-            {staff.slice(0, 4).map((member) => (
-              <div className="team-pulse-row" key={member.id}>
-                <Avatar name={member.name} color={member.color} />
-                <div className="team-pulse-main">
-                  <b>{member.name}</b>
-                  <span>{member.role}</span>
-                </div>
-                <div className="team-pulse-bar">
-                  <Progress value={member.utilization} color={member.color} height={5} />
-                  <span>{member.utilization}%</span>
-                </div>
-                <span className={`member-status ${member.status}`}>
-                  <i /> {member.status === 'on-floor' ? 'On floor' : member.status === 'break' ? 'Break' : 'Off'}
-                </span>
+          {staff.length > 0 ? (
+            <>
+              <div className="team-pulse-list">
+                {staff.slice(0, 4).map((member) => (
+                  <div className="team-pulse-row" key={member.id}>
+                    <Avatar name={member.name} color={member.color} />
+                    <div className="team-pulse-main">
+                      <b>{member.name}</b>
+                      <span>{member.role}</span>
+                    </div>
+                    <div className="team-pulse-bar">
+                      <Progress value={member.utilization} color={member.color} height={5} />
+                      <span>{member.utilization}%</span>
+                    </div>
+                    <span className={`member-status ${member.status}`}>
+                      <i /> {member.status === 'on-floor' ? 'On floor' : member.status === 'break' ? 'Break' : 'Off'}
+                    </span>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          <div className="team-pulse-foot">
-            <span><Users /> 4 of 6 on floor</span>
-            <span><Clock3 /> Avg. 5h 20m today</span>
-          </div>
+              <div className="team-pulse-foot">
+                <span><Users /> {onFloor} of {staff.length} on the floor</span>
+                <span><Clock3 /> Avg. {Math.round(staff.reduce((sum, member) => sum + member.hoursToday, 0) / Math.max(1, staff.length) * 10) / 10}h today</span>
+              </div>
+            </>
+          ) : (
+            <div className="chart-empty compact">
+              <Users />
+              <b>No team members yet</b>
+              <Link className="btn btn-sm btn-outline" to="/app/team">
+                Add your team
+              </Link>
+            </div>
+          )}
         </section>
 
         <section className="panel tasks-panel">
@@ -338,19 +491,27 @@ export function DashboardPage() {
               <Plus /> Add
             </button>
           </div>
-          <div className="task-list">
-            {tasks.map((task) => (
-              <label className={`task-row${task.done ? ' done' : ''}`} key={task.id}>
-                <input type="checkbox" checked={task.done} onChange={() => toggleTask(task.id)} />
-                <span className="task-check"><Check /></span>
-                <span className="task-copy">
-                  <b>{task.title}</b>
-                  <em>{task.detail}</em>
-                </span>
-                <span className={`task-priority ${task.priority}`} />
-              </label>
-            ))}
-          </div>
+          {tasks.length > 0 ? (
+            <div className="task-list">
+              {tasks.map((task) => (
+                <label className={`task-row${task.done ? ' done' : ''}`} key={task.id}>
+                  <input type="checkbox" checked={task.done} onChange={() => toggleTask(task.id)} />
+                  <span className="task-check"><Check /></span>
+                  <span className="task-copy">
+                    <b>{task.title}</b>
+                    <em>{task.detail}</em>
+                  </span>
+                  <span className={`task-priority ${task.priority}`} />
+                </label>
+              ))}
+            </div>
+          ) : (
+            <div className="chart-empty compact">
+              <Check />
+              <b>Nothing on the list</b>
+              <span>Tasks you add will appear here.</span>
+            </div>
+          )}
         </section>
 
         <section className="panel quick-panel">
@@ -390,25 +551,28 @@ export function DashboardPage() {
             <span>{activeCampaigns} active campaigns</span>
           </div>
           <h2>While you were on the floor…</h2>
-          <div className="insight-list">
-            <div>
-              <span><BellRing /></span>
-              <p><b>26 reminders</b> sent for tomorrow’s appointments.</p>
-              <em>2 min ago</em>
+          {notifications.length > 0 ? (
+            <div className="insight-list">
+              {notifications.slice(0, 3).map((notification) => (
+                <div key={notification.id}>
+                  <span><BellRing /></span>
+                  <p><b>{notification.title}</b> {notification.detail}</p>
+                  <em>{notification.time}</em>
+                </div>
+              ))}
             </div>
-            <div>
-              <span><WalletCards /></span>
-              <p><b>3 rebook links</b> were used, adding <b>$480</b> to next week.</p>
-              <em>18 min ago</em>
+          ) : (
+            <div className="insight-empty">
+              <Zap />
+              <p>
+                {activeAutomations
+                  ? `${activeAutomations} automation${activeAutomations === 1 ? '' : 's'} ready. Activity will appear here.`
+                  : 'No automations yet. Set gentle reminders and rebook nudges in Messages & offers.'}
+              </p>
             </div>
-            <div>
-              <span><Megaphone /></span>
-              <p>"Glow Season" passed <b>$6k in sales</b>.</p>
-              <em>1 hr ago</em>
-            </div>
-          </div>
+          )}
           <Link to="/app/marketing" className="text-link">
-            See all automation <ArrowUpRight />
+            Manage automation <ArrowUpRight />
           </Link>
         </section>
       </div>

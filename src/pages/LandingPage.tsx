@@ -236,8 +236,8 @@ export function LandingPage() {
             <Link className="nav-login" to="/login">
               Sign in
             </Link>
-            <Link className="btn btn-ink btn-sm nav-demo" to="/app">
-              Open live demo
+            <Link className="btn btn-primary btn-sm nav-demo" to="/signup">
+              Start free trial
               <ArrowUpRight />
             </Link>
             <button
@@ -262,8 +262,13 @@ export function LandingPage() {
                 <ArrowUpRight />
               </a>
             ))}
-            <Link to="/app" onClick={() => setMenuOpen(false)}>
+            <Link to="/signup" onClick={() => setMenuOpen(false)}>
               <span>+</span>
+              Start free trial
+              <ArrowUpRight />
+            </Link>
+            <Link to="/app" onClick={() => setMenuOpen(false)}>
+              <span>→</span>
               Open live demo
               <ArrowUpRight />
             </Link>
@@ -302,7 +307,7 @@ export function LandingPage() {
                 beautifully connected workspace that keeps your whole salon moving in time.
               </p>
               <div className="hero-cta">
-                <Link className="btn btn-primary btn-lg" to="/app">
+                <Link className="btn btn-primary btn-lg" to="/signup">
                   Start free trial
                   <ArrowRight />
                 </Link>
@@ -1095,7 +1100,7 @@ export function LandingPage() {
                   <span className="plan-billing">{plan.price ? 'per location · billed monthly' : 'tailored to your group'}</span>
                   <Link
                     className={`btn btn-block ${plan.featured ? 'btn-primary' : 'btn-outline'}`}
-                    to="/app"
+                    to={plan.price ? '/signup' : '/book'}
                   >
                     {plan.cta}
                     <ArrowRight />
@@ -1170,7 +1175,7 @@ export function LandingPage() {
                 the difference on your first Saturday.
               </p>
               <div className="final-cta-actions">
-                <Link className="btn btn-primary btn-lg" to="/app">
+                <Link className="btn btn-primary btn-lg" to="/signup">
                   Start free trial <ArrowRight />
                 </Link>
                 <button className="btn btn-outline btn-lg" onClick={() => setDemoOpen(true)}>

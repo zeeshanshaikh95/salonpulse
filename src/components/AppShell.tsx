@@ -387,29 +387,20 @@ export function AppShell() {
                 }}
               >
                 <MapPin />
-                <span>SoHo</span>
+                <span>{salonName.replace(/^SalonPulse\s+/i, '')}</span>
                 <ChevronDown />
               </button>
               {locationOpen && (
                 <div className="topbar-popover location-popover">
-                  <span className="popover-label">Your locations</span>
-                  {['SalonPulse SoHo', 'SalonPulse Brooklyn', 'SalonPulse Miami'].map((place, index) => (
-                    <button
-                      key={place}
-                      className={`location-option${index === 0 ? ' active' : ''}`}
-                      onClick={() => {
-                        setLocationOpen(false);
-                        toast(`Switched to ${place}.`);
-                      }}
-                    >
-                      <span className="workspace-avatar small">{place.split(' ')[1]?.slice(0, 2)}</span>
-                      <span>
-                        <b>{place}</b>
-                        <em>{index === 0 ? '118 Prince St' : index === 1 ? '44 Wythe Ave' : '2200 Collins Ave'}</em>
-                      </span>
-                      {index === 0 && <Check />}
-                    </button>
-                  ))}
+                  <span className="popover-label">Current location</span>
+                  <button className="location-option active" onClick={() => setLocationOpen(false)}>
+                    <span className="workspace-avatar small">{initials(salonName).slice(0, 2)}</span>
+                    <span>
+                      <b>{salonName}</b>
+                      <em>{auth.isDemo ? 'Demo location' : 'Primary location'}</em>
+                    </span>
+                    <Check />
+                  </button>
                   <button className="popover-link" onClick={() => navigate('/app/settings')}>
                     <Settings /> Manage locations
                   </button>

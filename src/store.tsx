@@ -262,11 +262,8 @@ export function SalonProvider({ children }: { children: ReactNode }) {
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(apiMode ? 'loading' : 'local');
   const [cloudReady, setCloudReady] = useState(!apiMode);
   const timerIds = useRef<number[]>([]);
-  const stateRef = useRef(state);
   const versionRef = useRef(0);
   const lastSyncErrorRef = useRef<string | null>(null);
-
-  stateRef.current = state;
 
   useEffect(() => {
     if (apiMode) return;
@@ -294,14 +291,6 @@ export function SalonProvider({ children }: { children: ReactNode }) {
     }
 
     let cancelled = false;
-    const snapshotBeforeLoad = stateRef.current;
-    const freshSignup = (() => {
-      try {
-        return sessionStorage.getItem('salonpulse:just-registered') === '1';
-      } catch {
-        return false;
-      }
-    })();
 
     setCloudReady(false);
     setSyncStatus('loading');
@@ -314,22 +303,10 @@ export function SalonProvider({ children }: { children: ReactNode }) {
         if (remote.data && !isWorkspaceEmpty(remote.data)) {
           setState(workspaceFromRemote(remote.data));
           versionRef.current = remote.version;
-        } else if (freshSignup) {
-          // A brand-new salon gets the sample workspace it was just exploring.
-          setState(snapshotBeforeLoad);
-          versionRef.current = remote.version;
         } else {
+          // New salons start clean. No sample clients, appointments or sales.
           setState(emptyWorkspaceFromRemote(remote.empty));
           versionRef.current = remote.version;
-        }
-
-        if (freshSignup) {
-          try {
-            sessionStorage.removeItem('salonpulse:just-registered');
-          } catch {
-            // ignore
-          }
-          auth.clearJustRegistered();
         }
 
         lastSyncErrorRef.current = null;

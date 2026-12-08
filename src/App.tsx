@@ -32,6 +32,7 @@ function ScrollToTop() {
     const titles: Record<string, string> = {
       '/': 'SalonPulse — The operating system for modern salons',
       '/login': 'Sign in · SalonPulse',
+      '/signup': 'Create your salon · SalonPulse',
       '/book': 'Book an appointment · The Gilded Room',
       '/portal': 'Your space · The Gilded Room',
       '/app': 'Home · SalonPulse',
@@ -78,6 +79,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/signup" element={<LoginPage initialMode="signup" />} />
             <Route path="/book" element={<BookingPage />} />
             <Route path="/portal" element={<PortalGuard><ClientPortalPage /></PortalGuard>} />
             <Route path="/app" element={<AppGuard><AppShell /></AppGuard>}>

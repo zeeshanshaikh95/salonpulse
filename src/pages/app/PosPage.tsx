@@ -41,6 +41,7 @@ export function PosPage() {
     clearCart,
     checkout,
     transactions,
+    queue,
     toast,
   } = useSalon();
   const [tab, setTab] = useState<'Services' | 'Products'>('Services');
@@ -86,6 +87,9 @@ export function PosPage() {
   const tax = Math.round(taxable * 0.0825 * 100) / 100;
   const tip = customTip ? Number(customTip) || 0 : Math.round(taxable * (tipPct / 100) * 100) / 100;
   const total = Math.round((taxable + tax + tip) * 100) / 100;
+  const salesToday = transactions.reduce((sum, transaction) => sum + transaction.total, 0);
+  const averageSale = transactions.length ? salesToday / transactions.length : 0;
+  const readyToPay = queue.filter((entry) => entry.status === 'Ready to pay').length;
   const canStripe =
     apiEnabled &&
     !auth.isDemo &&
@@ -172,10 +176,10 @@ export function PosPage() {
       />
 
       <div className="pos-stats">
-        <div><span>Sales today</span><b>$2,460</b><em>+12.4%</em></div>
-        <div><span>Unpaid bills</span><b>3</b><em>2 in chairs</em></div>
-        <div><span>Average spend</span><b>$167</b><em>+$14 this month</em></div>
-        <div><span>Products sold</span><b>34%</b><em>Target 40%</em></div>
+        <div><span>Sales today</span><b>{currency(salesToday)}</b><em>{transactions.length} payment{transactions.length === 1 ? '' : 's'}</em></div>
+        <div><span>Unpaid bills</span><b>{readyToPay}</b><em>Ready at checkout</em></div>
+        <div><span>Average spend</span><b>{currency(averageSale)}</b><em>Across recorded sales</em></div>
+        <div><span>Recorded sales</span><b>{transactions.length}</b><em>This browser session</em></div>
       </div>
 
       <div className="pos-layout">

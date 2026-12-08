@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -19,11 +19,11 @@ import { RestoreBackupButton } from '../components/WorkspaceBackup';
 import { useSalon } from '../store';
 import { useAuth } from '../auth/AuthProvider';
 
-export function LoginPage() {
+export function LoginPage({ initialMode = 'signin' }: { initialMode?: 'signin' | 'signup' }) {
   const navigate = useNavigate();
   const { toast } = useSalon();
   const auth = useAuth();
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const [email, setEmail] = useState(auth.apiEnabled ? '' : 'jordan@gildedroom.com');
   const [password, setPassword] = useState(auth.apiEnabled ? '' : 'salonpulse');
   const [name, setName] = useState('');
@@ -32,6 +32,16 @@ export function LoginPage() {
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
+
+  const changeMode = (next: 'signin' | 'signup') => {
+    setMode(next);
+    setError(null);
+    navigate(next === 'signup' ? '/signup' : '/login', { replace: true });
+  };
 
   const enterDemo = () => {
     auth.enterDemo();
@@ -138,14 +148,14 @@ export function LoginPage() {
             <button
               type="button"
               className={mode === 'signin' ? 'active' : ''}
-              onClick={() => { setMode('signin'); setError(null); }}
+              onClick={() => changeMode('signin')}
             >
               Sign in
             </button>
             <button
               type="button"
               className={mode === 'signup' ? 'active' : ''}
-              onClick={() => { setMode('signup'); setError(null); }}
+              onClick={() => changeMode('signup')}
             >
               Create a salon
             </button>
@@ -255,9 +265,9 @@ export function LoginPage() {
 
           <p className="login-signup">
             {mode === 'signin' ? (
-              <>New to SalonPulse? <button type="button" onClick={() => setMode('signup')}>Create a salon</button></>
+              <>New to SalonPulse? <button type="button" onClick={() => changeMode('signup')}>Create a salon</button></>
             ) : (
-              <>Already have an account? <button type="button" onClick={() => setMode('signin')}>Sign in</button></>
+              <>Already have an account? <button type="button" onClick={() => changeMode('signin')}>Sign in</button></>
             )}
           </p>
 

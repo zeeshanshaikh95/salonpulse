@@ -217,26 +217,26 @@ export function SettingsPage() {
                 <div className="form-row">
                   <div className="field">
                     <label htmlFor="business-name">Salon name</label>
-                    <input id="business-name" className="input" defaultValue="The Gilded Room" />
+                    <input id="business-name" className="input" defaultValue={auth.user?.salonName ?? ''} />
                   </div>
                   <div className="field">
                     <label htmlFor="business-legal">Legal name</label>
-                    <input id="business-legal" className="input" defaultValue="The Gilded Room LLC" />
+                    <input id="business-legal" className="input" placeholder="Your registered business name" />
                   </div>
                 </div>
                 <div className="form-row">
                   <div className="field">
                     <label htmlFor="business-email">Email</label>
-                    <input id="business-email" className="input" type="email" defaultValue="hello@gildedroom.com" />
+                    <input id="business-email" className="input" type="email" defaultValue={auth.user?.email ?? ''} />
                   </div>
                   <div className="field">
                     <label htmlFor="business-phone">Phone</label>
-                    <input id="business-phone" className="input" defaultValue="+1 (212) 555-0140" />
+                    <input id="business-phone" className="input" placeholder="+1 (000) 000-0000" />
                   </div>
                 </div>
                 <div className="field">
                   <label htmlFor="business-address">Address</label>
-                  <input id="business-address" className="input" defaultValue="118 Prince St, New York, NY 10012" />
+                  <input id="business-address" className="input" placeholder="Street, city, postcode" />
                 </div>
                 <div className="form-row three">
                   <div className="field">
@@ -274,22 +274,18 @@ export function SettingsPage() {
                 <div><h2>Locations</h2><p>Every studio shares one brand and one client book, with local control.</p></div>
               </div>
               <div className="location-cards">
-                {[
-                  ['SoHo', '118 Prince St, New York', '+1 (212) 555-0140', '86%', true, '#E8674A'],
-                  ['Brooklyn', '44 Wythe Ave, Brooklyn', '+1 (718) 555-0188', '78%', true, '#2F7D6D'],
-                  ['Miami', '2200 Collins Ave, Miami', '+1 (305) 555-0124', '71%', false, '#7C63B0'],
-                ].map(([name, address, phone, booked, primary, color]) => (
-                  <div className="location-setting-card" key={name as string}>
-                    <span className="location-setting-mark" style={{ background: color as string }}>{String(name).slice(0, 1)}</span>
-                    <div>
-                      <b>{name} {primary ? <span className="badge badge-lime">Primary</span> : null}</b>
-                      <span>{address}</span>
-                      <em>{phone} · {booked} booked</em>
-                    </div>
-                    <button className="btn btn-sm btn-outline" onClick={() => toast(`${name} location settings opened.`, 'info')}>Edit</button>
+                <div className="location-setting-card">
+                  <span className="location-setting-mark" style={{ background: '#E8674A' }}>
+                    {(auth.user?.salonName ?? 'S').slice(0, 1)}
+                  </span>
+                  <div>
+                    <b>{auth.user?.salonName ?? 'Your salon'} <span className="badge badge-lime">Primary</span></b>
+                    <span>Add your address in Business details</span>
+                    <em>One location on this plan</em>
                   </div>
-                ))}
-                <button className="location-add" onClick={() => toast('New location wizard opened.', 'info')}>
+                  <button className="btn btn-sm btn-outline" onClick={() => setTab('business')}>Edit</button>
+                </div>
+                <button className="location-add" onClick={() => toast('Additional locations are available on the group plan.', 'info')}>
                   <Plus /> Add another location
                 </button>
               </div>
@@ -329,7 +325,7 @@ export function SettingsPage() {
                 </div>
                 <div className="field">
                   <label htmlFor="booking-note">Booking page welcome note</label>
-                  <textarea id="booking-note" className="textarea" defaultValue="A quiet corner of SoHo for hair, skin and the small rituals that make you feel like you." />
+                  <textarea id="booking-note" className="textarea" placeholder="A short welcome note for your booking page…" />
                 </div>
               </div>
               <a className="settings-preview-link" href="/book" target="_blank" rel="noreferrer">

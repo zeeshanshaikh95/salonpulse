@@ -516,6 +516,13 @@
   font-weight: 700;
 }
 
+.location-pill span {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .location-pill svg {
   width: 13px;
   height: 13px;
@@ -2037,6 +2044,163 @@
 
 .pagination button:disabled {
   opacity: 0.4;
+}
+
+/* ================= Dashboard setup / empty states ================= */
+.setup-card {
+  display: grid;
+  grid-template-columns: 0.9fr 1.6fr;
+  gap: 1.6rem;
+  align-items: center;
+  margin-bottom: 14px;
+  padding: 18px;
+  border: 1px solid rgba(194, 146, 56, 0.22);
+  border-radius: 13px;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(216, 242, 115, 0.22), transparent 35%),
+    var(--paper);
+}
+
+.setup-copy h2 {
+  margin-top: 7px;
+  font-family: var(--font-display);
+  font-size: 27px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.setup-copy p {
+  max-width: 360px;
+  margin-top: 6px;
+  font-size: 9px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.setup-steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.setup-steps a {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 1px 7px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.55);
+  text-align: left;
+}
+
+.setup-steps a:hover {
+  background: var(--white);
+}
+
+.setup-steps a > span {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-mono);
+  font-size: 7px;
+}
+
+.setup-steps a.done > span {
+  background: var(--teal);
+}
+
+.setup-steps a > span svg {
+  width: 11px;
+  height: 11px;
+}
+
+.setup-steps b {
+  font-size: 8.5px;
+}
+
+.setup-steps em {
+  font-size: 7px;
+  font-style: normal;
+  color: var(--muted);
+}
+
+.chart-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 190px;
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.chart-empty > svg {
+  width: 22px;
+  height: 22px;
+  margin-bottom: 3px;
+  color: var(--muted-2);
+}
+
+.chart-empty b {
+  font-size: 10px;
+  color: var(--ink);
+}
+
+.chart-empty span {
+  max-width: 250px;
+  font-size: 8px;
+  line-height: 1.5;
+}
+
+.chart-empty.compact {
+  min-height: 150px;
+}
+
+.chart-empty .btn {
+  margin-top: 5px;
+}
+
+.insight-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 24px 5px;
+  text-align: center;
+}
+
+.insight-empty svg {
+  width: 20px;
+  height: 20px;
+  color: var(--lime);
+}
+
+.insight-empty p {
+  font-size: 8px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+@media (max-width: 900px) {
+  .setup-card {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 620px) {
+  .setup-steps {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ================= Dashboard ================= */

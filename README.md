@@ -67,6 +67,23 @@ Duplicate downloads and restores are always available from the footer and the us
 
 The backup is a plain JSON file, so it is portable and does not depend on this browser.
 
+## User management
+
+The owner creates the first account through **`/signup`**. That creates a salon and its owner
+in PostgreSQL. From **Settings → Team & access**, the owner or a manager can add:
+
+- **Managers** — full salon operations, cannot change the owner
+- **Stylists** — calendar, front desk, clients, checkout, services and stock only
+- **Clients** — linked to one client record, sign in to the client portal only
+
+Every login is scoped to one salon. Tenant access comes from the signed JWT, never from a
+client-supplied salon ID. Passwords are stored as salted scrypt hashes; audit entries record
+who changed what.
+
+For email invitations, verification and password reset, add a free transactional email
+provider such as Resend and a short-lived token table. The current version creates accounts
+with a temporary password chosen by the owner.
+
 ## Cloud mode
 
 When `VITE_API_BASE_URL` is configured at build time, the login screen switches from
@@ -105,6 +122,7 @@ to make the frontend use it locally.
 | --------------------- | -------------------------------------------------------------------------- |
 | `/`                   | Product marketing site, feature tour, pricing, stories and demo request     |
 | `/login`              | Sign-in experience with one-click demo access                              |
+| `/signup`             | Create a salon and owner account (cloud API connection required)            |
 | `/app`                | Owner overview: live pulse, KPIs, revenue, service mix, team, tasks         |
 | `/app/calendar`       | Day / week scheduling, staff columns, check-in, appointment drawer         |
 | `/app/front-desk`     | Live queue, arrivals, room and resource status                             |
