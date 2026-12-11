@@ -1,0 +1,28 @@
+# SalonPulse
+
+> SalonPulse is the all-in-one operating system for modern salons - booking, front desk, POS, CRM, marketing, inventory and payroll in one workspace.
+
+- Website: https://salon.zstech.space/
+- Publisher: ZS Tech (https://zstech.space/)
+- Platform: web application (sign in required for the workspace)
+- Last updated: 11 December 2026
+
+## What it is
+
+SalonPulse helps salons run day-to-day operations in one place: appointments and booking, front desk, point of sale, customer records (CRM), marketing, inventory, payroll and insights.
+
+## Key areas
+
+- Booking - appointments and schedules
+- Front desk - day-to-day salon operations
+- POS - point of sale at checkout
+- CRM - client records and history
+- Marketing, inventory and payroll - growth and back-office tools
+
+## Links
+
+- Website: https://salon.zstech.space/
+- Book: https://salon.zstech.space/book
+- Portal: https://salon.zstech.space/portal
+- Sign in: https://salon.zstech.space/login
+- ZS Tech: https://zstech.space/
